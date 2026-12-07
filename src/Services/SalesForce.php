@@ -7,7 +7,11 @@
 
 namespace RTahina\SalesforceConnector\Services;
 
+use GuzzleHttp\Client;
+use GuzzleHttp\HandlerStack;
+use GuzzleRetry\GuzzleRetryMiddleware;
 use RTahina\SalesforceConnector\DTOs\SalesForceConfig;
+use RTahina\SalesforceConnector\DTOs\SalesForceToken;
 
 /**
  * SalesForce class
@@ -21,14 +25,16 @@ class SalesForce {
     protected const RTSC_TOKEN_OPTION             = '_rtsc_salesforce_token';
     protected const RTSC_CONFIG_OPTION            = '_rtsc_salesforce_config';
     protected const RTSC_SALESFORCE_AUTH_ENDPOINT = 'https://login.salesforce.com/services/oauth2';
+    protected const MAX_RETRY_ATTEMPTS            = 3;
+    public const RTSC_SALESFORCE_API_VERSION      = 'v57.0';
 
     /**
      * Saves the data from Salesforce
      *
-     * @param string $data JSon format string
+     * @param Obj $data JSon format string
      * @return void
      */
-    public function save_token( string $data ): void {
+    public function save_token( SalesForceToken $data ): void {
         update_option( $this::RTSC_TOKEN_OPTION, $data );
     }
 
@@ -36,11 +42,11 @@ class SalesForce {
      * Get token
      *
      * @param string $code Authorization code from Salesforce
-     * @return string|false $response Json format response on success or false on failure
+     * @return mixed $response Json format response on success or false on failure
      */
     public static function get_token( string $code = '' ): mixed {
 
-        if ( $code !== '' ) { // get initial token
+        if ( '' !== $code ) { // get initial token.
             return ( new self() )->get_initial_token( $code );
         } else {
             return get_option( self::RTSC_TOKEN_OPTION );
@@ -51,9 +57,9 @@ class SalesForce {
      * Get inital token
      *
      * @param string $code Authorization code from Salesforce
-     * @return string|false $response Json format response on success or false on failure
+     * @return string $response Json format response on success or false on failure
      */
-    protected function get_initial_token( string $code ): mixed {
+    protected function get_initial_token( string $code ): string {
         $config = $this->get_config();
         $params = array(
             'grant_type'    => 'authorization_code',
@@ -63,42 +69,49 @@ class SalesForce {
             'redirect_uri'  => RTSC_SALESFORCE_CALLBACK,
             'code_verifier' => $config->code_verifier,
         );
-        $params = http_build_query( $params );
 
         $headers = array(
-            'Content-Type : application/x-www-form-urlencoded',
-            'Accept: application/json',
-            'content-length: ' . strlen( $params ),
+            'Content-Type' => 'application/x-www-form-urlencoded',
+            'Accept'       => 'application/json',
         );
 
-        $response      = wp_remote_post(
+        $stack = HandlerStack::create();
+        $stack->push( GuzzleRetryMiddleware::factory() );
+
+        $client = new Client( array( 'handler' => $stack ) );
+
+        $response = $client->request(
+            'POST',
             $this::RTSC_SALESFORCE_AUTH_ENDPOINT . '/token',
             array(
-                'method'  => 'POST',
-                'timeout' => 120,
-                'headers' => $headers,
-                'body'    => $params,
-            )
+                'http_errors'        => false,
+                'max_retry_attempts' => self::MAX_RETRY_ATTEMPTS,
+                'retry_on_status'    => array( 500, 503, 504, 429 ),
+                'headers'            => $headers,
+                'form_params'        => $params,
+            ),
         );
-        $response_code = wp_remote_retrieve_response_code( $response );
 
-        if ( 200 !== $response_code ) {
-            return false;
-        }
-
-        $body     = wp_remote_retrieve_body( $response );
+        $body     = (string) $response->getBody();
         $response = json_decode( $body );
 
         if ( isset( $response->access_token ) ) {
-            // Add time.
-            $response->time = current_time( 'mysql', true );
-            $token_json     = json_encode( $response );
-            $this->save_token( $token_json );
 
-            return $body;
+            $token_data = new SalesForceToken(
+                $response->access_token,
+                $response->refresh_token,
+                $response->signature,
+                $response->scope,
+                $response->instance_url,
+                $response->id,
+                $response->token_type,
+                $response->issued_at
+            );
+
+            $this->save_token( $token_data );
         }
 
-        return false;
+        return $body;
     }
 
     public function login_url(): string {
@@ -125,124 +138,125 @@ class SalesForce {
         return $url;
     }
 
-    public function get_token_info(): mixed {
-        $token_data_json = ( new self() )->get_token();
-        if ( ( new self() )->isJSON( $token_data_json ) ) {
-            $token_data = json_decode( $token_data_json );
-            return array(
-                'instance_url' => $token_data->instance_url ?? '',
-                'issued_at'    => $token_data->time ?? '',
-                'access_token' => $token_data->access_token ?? '',
-            );
-        }
+    public function get_token_info(): SalesForceToken|false {
+        $token_data = ( new self() )->get_token();
 
-        return false;
+        if ( false === $token_data || '' === $token_data ) {
+            return false;
+        }
+        return $token_data;
     }
 
     public static function refresh_token(): mixed {
 
         $token_info = ( new self() )->get_token();
 
-        if ( ! ( new self() )->isJSON( $token_info ) ) {
+        if ( false === $token_info ) {
             return false;
         }
+        $config = ( new self() )->get_config();
 
-        $data          = json_decode( $token_info );
-        $refresh_token = $data->refresh_token;
-        $config        = ( new self() )->get_config();
+        $stack = HandlerStack::create();
+        $stack->push( GuzzleRetryMiddleware::factory() );
 
-        $body = array(
+        $client = new Client( array( 'handler' => $stack ) );
+
+        $headers = array(
+            'Content-Type' => 'application/x-www-form-urlencoded',
+            'Accept'       => 'application/json',
+        );
+
+        $params = array(
             'client_id'     => $config->client_id,
             'client_secret' => $config->client_secret,
             'redirect_uri'  => RTSC_SALESFORCE_CALLBACK,
             'grant_type'    => 'refresh_token',
-            'refresh_token' => $refresh_token,
-        );
-        $body = http_build_query( $body );
-
-        $headers = array(
-            'Content-Type : application/x-www-form-urlencoded',
-            'Accept: application/json',
-            'content-length: ' . strlen( $body ),
+            'refresh_token' => $token_info->refresh_token,
         );
 
-        $endpoint = self::RTSC_SALESFORCE_AUTH_ENDPOINT . '/token';
-
-        $response = wp_remote_post(
-            $endpoint,
+        $response = $client->request(
+            'POST',
+            self::RTSC_SALESFORCE_AUTH_ENDPOINT . '/token',
             array(
-                'method'  => 'POST',
-                'timeout' => 120,
-                'headers' => $headers,
-                'body'    => $body,
-            )
+                'http_errors'        => false,
+                'max_retry_attempts' => self::MAX_RETRY_ATTEMPTS,
+                'retry_on_status'    => array( 500, 503, 504, 429 ),
+                'headers'            => $headers,
+                'form_params'        => $params,
+            ),
         );
 
-        if ( is_wp_error( $response ) ) {
-            return false;
+        $body        = (string) $response->getBody();
+        $status_code = $response->getStatusCode();
+        $json_info   = json_decode( $body );
+
+        if ( 200 !== $status_code ) {
+            return new \WP_Error( $json_info->error, $json_info->error_description );
         }
 
-        $body     = wp_remote_retrieve_body( $response );
-        $response = json_decode( $body );
+        $token_data = new SalesForceToken(
+            $response->access_token,
+            $response->refresh_token,
+            $response->signature,
+            $response->scope,
+            $response->instance_url,
+            $response->id,
+            $response->token_type,
+            $response->issued_at
+        );
 
-        if ( ! isset( $response->access_token ) && '' === $response->access_token ) {
-            return false;
-        }
-
-        $response->time          = current_time( 'mysql', true );
-        $response->refresh_token = $refresh_token;
-
-        $json_info = json_encode( $response );
-
-        ( new self() )->save_token( $json_info );
+        ( new self() )->save_token( $token_data );
 
         return $json_info;
     }
 
-    public static function revoke() {
+    public static function revoke(): bool {
 
-        $token_info = ( new self() )->refresh_token();
+        $token_info = ( new self() )->get_token();
 
-        if ( ! ( new self() )->isJSON( $token_info ) ) {
+        if ( false === $token_info ) {
             return false;
         }
 
-        $data = json_decode( $token_info );
+        $stack = HandlerStack::create();
+        $stack->push( GuzzleRetryMiddleware::factory() );
 
-        $body = array(
-            'token' => $data->access_token,
+        $client = new Client( array( 'handler' => $stack ) );
+
+        $params = array(
+            'token' => $token_info->refresh_token,
         );
-
-        $body = http_build_query( $body );
 
         $headers = array(
-            'Content-Type: application/x-www-form-urlencoded',
-            'Accept: application/json',
-            'content-length: ' . strlen( $body ),
+            'Content-Type' => 'application/x-www-form-urlencoded',
+            'Accept'       => 'application/json',
         );
 
-        $endpoint = $data->instance_url . '/services/oauth2/revoke';
+        $endpoint = $token_info->instance_url . '/services/oauth2/revoke';
 
-        $response = wp_remote_post(
+        $response = $client->request(
+            'POST',
             $endpoint,
             array(
-                'method'  => 'POST',
-                'timeout' => 120,
-                'headers' => $headers,
-                'body'    => $body,
-            )
+                'http_errors'        => false,
+                'max_retry_attempts' => self::MAX_RETRY_ATTEMPTS,
+                'retry_on_status'    => array( 500, 503, 504, 429 ),
+                'headers'            => $headers,
+                'form_params'        => $params,
+            ),
         );
 
-        if ( is_wp_error( $response ) ) {
-            return false;
+        $status_code = $response->getStatusCode();
+
+        if ( 200 === $status_code ) {
+            ( new self() )->save_token( new SalesForceToken( '' ) );
+            return true;
         }
 
-        $body = wp_remote_retrieve_body( $response );
-
-        ( new self() )->save_token( '' );
+        return false;
     }
 
-    public static function isJSON( $string ) {
+    public static function isJSON( string $string ) {
         return is_string( $string ) && is_array( json_decode( $string, true ) ) ? true : false;
     }
 

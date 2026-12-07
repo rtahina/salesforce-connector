@@ -54,21 +54,30 @@ export default function Edit( {
 		if ( innerBlocks.length === 0 ) {
 			lockSaving( 'rtsc-form-required-block' );
 			errorNotice(
-				__('The SalesForce form must have at least one field', 'rtahina-salesforce-connector'),
+				__(
+					'The SalesForce form must have at least one field',
+					'rtahina-salesforce-connector'
+				),
 				'rtsc-form-empty'
 			);
 			return;
 		} else {
-			innerBlocks.map((block) => {
-				if(block.name === 'rtsc/sf-form-input' && block.attributes.type === 'email') {
+			innerBlocks.map( ( block ) => {
+				if (
+					block.name === 'rtsc/sf-form-input' &&
+					block.attributes.type === 'email'
+				) {
 					hasEmailBlock = true;
 					return;
 				}
-			});
-			if (hasEmailBlock === false) {
+			} );
+			if ( hasEmailBlock === false ) {
 				lockSaving( 'rtsc-form-required-block' );
 				errorNotice(
-					__('The SalesForce form must have one email field', 'rtahina-salesforce-connector'),
+					__(
+						'The SalesForce form must have one email field',
+						'rtahina-salesforce-connector'
+					),
 					'rtsc-form-empty'
 				);
 				return;

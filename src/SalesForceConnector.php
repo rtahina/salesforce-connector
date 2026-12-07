@@ -9,8 +9,10 @@ namespace RTahina\SalesforceConnector;
 
 use RTahina\SalesforceConnector\Hooks\AdminMenuHooks;
 use RTahina\SalesforceConnector\Hooks\AdminNoticesHook;
-use RTahina\SalesforceConnector\Hooks\AssetsHook;
+use RTahina\SalesforceConnector\Hooks\AdminAssetsHook;
+use RTahina\SalesforceConnector\Hooks\AjaxHook;
 use RTahina\SalesforceConnector\Hooks\BlocksHook;
+use RTahina\SalesforceConnector\Hooks\EnqueueScriptsHook;
 use RTahina\SalesforceConnector\Hooks\SalesForceCallbackHook;
 use RTahina\SalesforceConnector\Hooks\SaveSalesForceConfigHook;
 
@@ -94,10 +96,12 @@ class SalesForceConnector {
      */
     protected function hooks(): void {
         AdminMenuHooks::action();
-        AssetsHook::action();
+        AdminAssetsHook::action();
+        EnqueueScriptsHook::action();
         SaveSalesForceConfigHook::action();
         AdminNoticesHook::action();
         SalesForceCallbackHook::action();
         BlocksHook::action();
+        AjaxHook::action();
     }
 }

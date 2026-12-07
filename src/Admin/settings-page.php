@@ -16,18 +16,22 @@ $rtsc_code       = '';
 $rtsc_state      = '';
 $rtsc_salesforce = new SalesForce();
 $rtsc_config     = $rtsc_salesforce->get_config();
+$rtsc_token_info = $rtsc_salesforce->get_token_info();
 
 $rtsc_tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'connect';
 
 // Revoke a tocken.
-if ( isset( $_POST['rtsc_revoke_sf_token'] ) && wp_verify_nonce( $_POST['rtsc_revoke_sf_token'], 'revoke-salesforce-token' )
-) {
-    $rtsc_salesforce->revoke();
-    wp_safe_redirect( $_POST['_wp_http_referer'] );
-    exit();
-}
+if ( isset( $_POST['revoke'] ) ) {
+    if ( ! wp_verify_nonce( $_POST['rtsc_revoke-salesforce-token-nonce'], 'rtsc_revoke-salesforce-token' ) ) {
+        die( __( 'Security check', 'rtahina-salesforce-connector' ) );
+    }
 
-$rtsc_token_info = $rtsc_salesforce->get_token_info();
+    $revoke = $rtsc_salesforce->revoke();
+
+    if ( false === $revoke ) {
+        die( __( 'There was an issue. The token was not revoked.', 'rtahina-salesforce-connector' ) );
+    }
+}
 ?>
 
 <div class="wrap">
@@ -60,16 +64,22 @@ $rtsc_token_info = $rtsc_salesforce->get_token_info();
             <?php if ( '' === $rtsc_config->client_id ) : ?>
                 <p>The SalesForce configuration is missing. Please, go to the <a href="<?php echo esc_url( admin_url( RTSC_SALESFORCE_ADMIN_PAGE ) ); ?>&tab=keys">Key & Secret</a> tab and fill up the required fields.</p>
             <?php endif; ?>    
-            <?php if ( false === SalesForce::isValidTokenInfo( $rtsc_token_info ) ) : ?>
+            <?php if ( false === $rtsc_token_info || '' === $rtsc_token_info->refresh_token ) : ?>
                 <p><?php _e( 'Connect to SalesForce to be able to use the plugin', 'rtahina-salesforce-connector' ); ?></p>
                 <p>
                     <a href="<?php echo esc_url( $rtsc_salesforce->login_url() ); ?>">Login to SalesForce</a>
                 </p>
             <?php else : ?>
-                <p><?php _e( 'Currently connected on :', 'rtahina-salesforce-connector' ); ?> 
-                    <pre><?php _e( 'Instance URL:', 'rtahina-salesforce-connector' ); ?><?php echo esc_html( $rtsc_token_info['instance_url'] ); ?></pre>
-                    <pre><?php _e( 'Issued at:', 'rtahina-salesforce-connector' ); ?> <?php echo esc_html( $rtsc_token_info['issued_at'] ); ?></pre>
-                    <pre><?php _e( 'Token:', 'rtahina-salesforce-connector' ); ?> <?php echo esc_html( $rtsc_token_info['access_token'] ); ?></pre>
+                <?php
+                $rtsc_token_created_at = (int) $rtsc_token_info->issued_at;
+                $rtsc_created_at       = ( new \DateTime() )
+                    ->setTimestamp( (int) ( $rtsc_token_created_at / 1000 ) )
+                    ->format( 'Y-m-d H:i:s' );
+                ?>
+                <p><?php _e( 'Currently connected on: ', 'rtahina-salesforce-connector' ); ?> 
+                    <pre><?php _e( 'Instance URL: ', 'rtahina-salesforce-connector' ); ?><?php echo esc_html( $rtsc_token_info->instance_url ); ?></pre>
+                    <pre><?php _e( 'Issued at: ', 'rtahina-salesforce-connector' ); ?><?php echo esc_html( $rtsc_created_at ); ?></pre>
+                    <pre><?php _e( 'Token: ', 'rtahina-salesforce-connector' ); ?> <?php echo esc_html( $rtsc_token_info->access_token ); ?></pre>
                 </p>
                 <p>
                     <form action="" method="post">

@@ -28,7 +28,7 @@ final class SalesForceCallbackHook implements HookContract {
      * @return void
      */
     public static function action(): void {
-        // 1. Register the rewrite rule for the SalesForce callback page
+        // 1. Register the rewrite rule for the SalesForce callback page.
         add_action(
             'init',
             function () {
@@ -52,6 +52,7 @@ final class SalesForceCallbackHook implements HookContract {
             'template_redirect',
             function () {
                 if ( get_query_var( 'rtsc_salesforce_callback' ) ) {
+                    $errors = array();
                     // Parameters from SalesForce upon authoriation code request.
                     if ( isset( $_GET['code'] ) && isset( $_GET['state'] ) ) {
                         $rtsc_salesforce = new SalesForce();
@@ -59,9 +60,19 @@ final class SalesForceCallbackHook implements HookContract {
                         $rtsc_state      = sanitize_text_field( wp_unslash( $_GET['state'] ) );
 
                         if ( RTSC_SALESFORCE_CALLBACK === $rtsc_state ) {
-                            $rtsc_salesforce->get_token( $rtsc_code );
+
+                            $token_info = $rtsc_salesforce->get_token( $rtsc_code );
+                            $token_info = json_decode( $token_info );
+
+                            // On error.
+                            if ( ! empty( $token_info->error ) ) {
+                                // Todo: Change the transient name to a more global one.
+                                set_transient( 'rtsc_sf_config_form_errors_' . get_current_user_id(), array( $token_info->error_description ), 45 );
+                            }
                         }
                     }
+
+                    // Redirect to the admin page.
                     status_header( 200 );
                     nocache_headers();
                     wp_safe_redirect(
