@@ -23,7 +23,7 @@ Read the relevant file in `.agents/skills/` before starting a matching task:
 
 - Lint PHP: `.\vendor\bin\phpcs`
 - Build blocks: `npm run build:blocks`
-- Run Static Analysis: `.\vendor\bin\phpcs`
+- Run Static Analysis: `.\vendor\bin\phpstan analyse`
 
 ## Before you generate anything
 
@@ -31,23 +31,6 @@ Read the main plugin file and one existing class before writing any new code.
 If blocks exist, read one complete block (block.json + edit.js + render.php) before creating another.
 If patterns exist, read patterns/ before creating a new pattern.
 Match naming, class structure, and file organization to what already exists.
-
-## Architecture
-
-- Hooks register through a Loader class (includes/class-loader.php). Add new hooks there, not inline.
-- One class per file. Filename: class-[classname].php in kebab-case.
-- Blocks: src/blocks/[block-name]/ — each block has its own directory.
-- Custom post types: includes/class-post-types.php
-- REST endpoints: includes/class-rest-api.php
-- Admin: admin/class-admin.php
-- Frontend: public/class-public.php
-
-## JavaScript
-
-- No jQuery. Use native wp.\* APIs or vanilla JS.
-- REST API for async operations. No new wp*ajax* hooks.
-- ES modules only. No CommonJS require().
-- For interactive blocks: use the Interactivity API (wp-interactivity), not custom event listeners.
 
 ## Security — non-negotiable
 
