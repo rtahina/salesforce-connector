@@ -48,10 +48,10 @@ final class SaveSalesForceConfigHook implements HookContract {
                 $errors          = array();
                 $rtsc_sf_service = new SalesForce();
 
-                $rtsc_client_id      = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-client-id'] ) ) ?? '';
-                $rtscclient_secret   = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-client-secret'] ) ) ?? '';
-                $rtsc_code_challenge = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-code-challenge'] ) ) ?? '';
-                $rtsc_code_verifier  = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-code-verifier'] ) ) ?? '';
+                $rtsc_client_id      = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-client-id'] ?? '' ) );
+                $rtscclient_secret   = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-client-secret'] ?? '' ) );
+                $rtsc_code_challenge = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-code-challenge'] ?? '' ) );
+                $rtsc_code_verifier  = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-code-verifier'] ?? '' ) );
 
                 if ( empty( $rtsc_client_id ) ) {
                     $errors['rtsc-sf-client-id'] = __( 'Client ID field is required.', 'rtahina-salesforce-connector' );

@@ -35,9 +35,9 @@ final class AjaxHook implements HookContract {
     /**
      * Search contacts/leads by email.
      *
-     * @return array|WP_Error
+     * @return void
      */
-    public static function update_sf_contact(): array|\WP_Error {
+    public static function update_sf_contact(): void {
         $email = wp_unslash( $_POST['email'] ) ?? '';
 
         $user_ids = SalesForceApi::find_user_by_email( $email );
@@ -50,7 +50,5 @@ final class AjaxHook implements HookContract {
         $update_response = SalesForceApi::update_contact_by_id( $user_id );
 
         wp_send_json( $update_response, 201 );
-
-        die();
     }
 }

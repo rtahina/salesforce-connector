@@ -6,6 +6,7 @@
  */
 
 namespace RTahina\SalesforceConnector\Services;
+use WP_Error;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\HandlerStack;
@@ -30,7 +31,7 @@ class SalesForceApi {
      * @param string $email Contact/Lead email address
      * @return array|WP_Error User's SalesForce ID or WP_Error
      */
-    public static function find_user_by_email( string $email, int $retry = 0 ): mixed {
+    public static function find_user_by_email( string $email, int $retry = 0 ): array|WP_Error {
         if ( self::API_RETRY_LIMIT <= $retry ) {
             return new \WP_Error( 'max_retries_reached', __( 'Maximum retires reached', 'rtahina-salesforce-connector' ), array( 'status' => 500 ) );
         }

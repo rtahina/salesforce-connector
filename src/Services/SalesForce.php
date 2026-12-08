@@ -31,7 +31,7 @@ class SalesForce {
     /**
      * Saves the data from Salesforce
      *
-     * @param Obj $data JSon format string
+     * @param SalesForceToken $data JSon format string
      * @return void
      */
     public function save_token( SalesForceToken $data ): void {
@@ -195,14 +195,14 @@ class SalesForce {
         }
 
         $token_data = new SalesForceToken(
-            $response->access_token,
-            $response->refresh_token,
-            $response->signature,
-            $response->scope,
-            $response->instance_url,
-            $response->id,
-            $response->token_type,
-            $response->issued_at
+            $response->access_token ?? '',
+            $response->refresh_token ?? '',
+            $response->signature ?? '',
+            $response->scope ?? '',
+            $response->instance_url ?? '',
+            $response->id ?? '',
+            $response->token_type ?? '',
+            $response->issued_at ?? ''
         );
 
         ( new self() )->save_token( $token_data );
@@ -256,20 +256,8 @@ class SalesForce {
         return false;
     }
 
-    public static function isJSON( string $string ) {
-        return is_string( $string ) && is_array( json_decode( $string, true ) ) ? true : false;
-    }
-
-    public static function isValidTokenInfo( $token ): bool {
-        if ( is_array( $token ) ) {
-            if ( isset( $token['access_token'] ) ) {
-                if ( trim( $token['access_token'] ) !== '' ) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
+    public static function isJSON( string $str_json ) {
+        return is_array( json_decode( $str_json, true ) ) ? true : false;
     }
 
     /**
