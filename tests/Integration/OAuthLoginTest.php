@@ -109,7 +109,7 @@ final class OAuthLoginTest extends \WP_UnitTestCase {
      * No client ID/secret: no login attempt.
      */
     public function test_login_requires_client_credentials(): void {
-        delete_option( '_rtsc_salesforce_config' );
+        delete_option( SalesForce::RTSC_CONFIG_OPTION );
 
         $this->assertSame( 'rtsc_sf_missing_config', SalesForceLoginHook::prepare_login()->get_error_code() );
         $this->assertFalse( get_transient( SalesForceLoginSession::TRANSIENT_PREFIX . $this->admin_id ) );

@@ -28,7 +28,7 @@ trait ConnectsToSalesForce {
      * @return void
      */
     protected function set_up_salesforce(): void {
-        update_option( '_rtsc_salesforce_config', new SalesForceConfig( 'client-id', 'client-secret' ) );
+        ( new SalesForce() )->save_config( new SalesForceConfig( 'client-id', 'client-secret' ) );
     }
 
     /**

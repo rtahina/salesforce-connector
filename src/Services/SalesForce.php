@@ -20,10 +20,20 @@ use WP_Error;
  */
 class SalesForce {
 
-    protected const RTSC_TOKEN_OPTION             = '_rtsc_salesforce_token';
-    protected const RTSC_CONFIG_OPTION            = '_rtsc_salesforce_config';
-    protected const RTSC_SALESFORCE_AUTH_ENDPOINT = 'https://login.salesforce.com/services/oauth2';
-    public const RTSC_SALESFORCE_API_VERSION      = 'v57.0';
+    protected const RTSC_TOKEN_OPTION        = '_rtsc_salesforce_token';
+    public const RTSC_SALESFORCE_API_VERSION = 'v57.0';
+
+    /**
+     * Settings option: a plain array, not autoloaded.
+     */
+    public const RTSC_CONFIG_OPTION = '_rtsc_salesforce_settings';
+
+    /**
+     * Settings saved by versions up to 0.2.0, as a serialized SalesForceConfig
+     * object that the current class can no longer unserialize. Only read raw,
+     * by migrate_legacy_config(), then deleted.
+     */
+    public const RTSC_LEGACY_CONFIG_OPTION = '_rtsc_salesforce_config';
 
     /**
      * Saves the token.
@@ -89,13 +99,13 @@ class SalesForce {
     public static function request_token( string $code, string $code_verifier ): SalesForceToken|WP_Error {
         $config = ( new self() )->get_config();
 
-        if ( ! $config instanceof SalesForceConfig || '' === $config->client_id || '' === $config->client_secret ) {
+        if ( ! $config->has_credentials() ) {
             return self::missing_config_error();
         }
 
         $result = SalesForceHttp::send(
             'POST',
-            self::RTSC_SALESFORCE_AUTH_ENDPOINT . '/token',
+            $config->oauth_url( 'token' ),
             array(
                 // An authorization code can only be used once: never replay this call.
                 'retry_enabled' => false,
@@ -143,13 +153,13 @@ class SalesForce {
 
         $config = ( new self() )->get_config();
 
-        if ( ! $config instanceof SalesForceConfig || '' === $config->client_id || '' === $config->client_secret ) {
+        if ( ! $config->has_credentials() ) {
             return self::missing_config_error();
         }
 
         $result = SalesForceHttp::send(
             'POST',
-            self::RTSC_SALESFORCE_AUTH_ENDPOINT . '/token',
+            $config->oauth_url( 'token' ),
             array(
                 'form_params' => array(
                     'grant_type'    => 'refresh_token',
@@ -232,14 +242,14 @@ class SalesForce {
         $params = array(
             'response_type'         => 'code',
             'state'                 => $state,
-            'client_id'             => $config instanceof SalesForceConfig ? $config->client_id : '',
+            'client_id'             => $config->client_id,
             'redirect_uri'          => RTSC_SALESFORCE_CALLBACK,
             'scope'                 => 'api refresh_token',
             'code_challenge_method' => 'S256',
             'code_challenge'        => $code_challenge,
         );
 
-        return self::RTSC_SALESFORCE_AUTH_ENDPOINT . '/authorize?' . http_build_query( $params, '', '&', PHP_QUERY_RFC3986 );
+        return $config->oauth_url( 'authorize' ) . '?' . http_build_query( $params, '', '&', PHP_QUERY_RFC3986 );
     }
 
     /**
@@ -253,26 +263,70 @@ class SalesForce {
     }
 
     /**
-     * Saves the salesforce config
+     * Saves the SalesForce settings.
      *
-     * @param SalesForceConfig $config SalesForce configuration object.
-     * @return bool
+     * Stored as an array and not autoloaded: the client secret is only loaded
+     * when needed. Nothing is written when the settings did not change.
+     *
+     * @param SalesForceConfig $config SalesForce settings.
+     * @return bool True when the stored settings match $config.
      */
     public function save_config( SalesForceConfig $config ): bool {
-        return update_option( $this::RTSC_CONFIG_OPTION, $config );
+        $value = $config->to_array();
+
+        if ( get_option( self::RTSC_CONFIG_OPTION ) === $value ) {
+            return true;
+        }
+
+        return update_option( self::RTSC_CONFIG_OPTION, $value, false );
     }
 
     /**
-     * Gets the salesforce config
+     * Gets the SalesForce settings, with defaults when none are saved.
      *
-     * @return SalesForceConfig|bool
+     * @return SalesForceConfig
      */
-    public function get_config(): SalesForceConfig|bool {
-        $config = get_option( $this::RTSC_CONFIG_OPTION );
+    public function get_config(): SalesForceConfig {
+        $stored = get_option( self::RTSC_CONFIG_OPTION );
 
-        if ( false === $config ) {
-            return new SalesForceConfig();
+        if ( is_array( $stored ) ) {
+            return SalesForceConfig::from_array( $stored );
         }
+
+        return self::migrate_legacy_config() ?? new SalesForceConfig();
+    }
+
+    /**
+     * Moves settings saved by earlier versions to the current option.
+     *
+     * The legacy value is a serialized object of an older SalesForceConfig
+     * shape: get_option() would fail to unserialize it. It is read raw and
+     * unserialized without allowing any class, then deleted.
+     *
+     * @return SalesForceConfig|null The migrated settings, or null when there are none.
+     */
+    private static function migrate_legacy_config(): ?SalesForceConfig {
+        global $wpdb;
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- get_option() cannot read this value safely; runs once.
+        $raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", self::RTSC_LEGACY_CONFIG_OPTION ) );
+
+        if ( ! is_string( $raw ) ) {
+            return null;
+        }
+
+        // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.PHP.NoSilencedErrors.Discouraged -- No class allowed: legacy objects become __PHP_Incomplete_Class.
+        $legacy = is_serialized( $raw ) ? @unserialize( $raw, array( 'allowed_classes' => false ) ) : false;
+        $data   = is_object( $legacy ) || is_array( $legacy ) ? (array) $legacy : array();
+        $config = SalesForceConfig::from_array(
+            array(
+                'client_id'     => $data['client_id'] ?? '',
+                'client_secret' => $data['client_secret'] ?? '',
+            )
+        );
+
+        ( new self() )->save_config( $config );
+        delete_option( self::RTSC_LEGACY_CONFIG_OPTION );
 
         return $config;
     }

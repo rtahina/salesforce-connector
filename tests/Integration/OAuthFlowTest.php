@@ -128,7 +128,7 @@ final class OAuthFlowTest extends \WP_UnitTestCase {
      * No client ID/secret: no HTTP call.
      */
     public function test_request_token_requires_client_credentials(): void {
-        delete_option( '_rtsc_salesforce_config' );
+        delete_option( SalesForce::RTSC_CONFIG_OPTION );
         $this->fake_responses( array() );
 
         $this->assertSame( 'rtsc_sf_missing_config', SalesForce::request_token( 'auth-code', 'verifier' )->get_error_code() );

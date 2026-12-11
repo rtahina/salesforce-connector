@@ -45,7 +45,14 @@ abstract class TestCase extends PolyfillTestCase {
         parent::set_up();
         Monkey\setUp();
 
-        $this->options  = array();
+        $this->options  = array(
+            '_rtsc_salesforce_settings' => array(
+                'client_id'          => 'client-id',
+                'client_secret'      => 'client-secret',
+                'login_url'          => 'https://login.salesforce.com',
+                'contact_form_field' => 'Website_Contact_Form__c',
+            ),
+        );
         $this->autoload = array();
 
         Functions\stubTranslationFunctions();
@@ -54,6 +61,8 @@ abstract class TestCase extends PolyfillTestCase {
                 'is_wp_error'   => static fn( $thing ) => $thing instanceof \WP_Error,
                 'sanitize_key'  => static fn( $key ) => preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $key ) ),
                 'is_email'      => static fn( $email ) => false !== filter_var( $email, FILTER_VALIDATE_EMAIL ) ? $email : false,
+                // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Stub of wp_parse_url().
+                'wp_parse_url'  => static fn( $url, $component = -1 ) => parse_url( $url, $component ),
                 'get_option'    => fn( $name, $fallback = false ) => array_key_exists( $name, $this->options ) ? $this->options[ $name ] : $fallback,
                 'update_option' => function ( $name, $value, $autoload = null ) {
                     $this->options[ $name ]  = $value;

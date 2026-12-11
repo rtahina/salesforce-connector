@@ -21,11 +21,10 @@ final class AjaxUpdateContactTest extends \WP_Ajax_UnitTestCase {
     /*
      * Messages sent to the visitor. Each identifies the branch taken.
      *
-     * The HTTP status codes (422, 404, 502) cannot be asserted here: wp_send_json() only sends
+     * The HTTP status codes (422, 502) cannot be asserted here: wp_send_json() only sends
      * headers when none were sent yet, which is never the case under PHPUnit.
      */
     private const INVALID_EMAIL = 'Please enter a valid email address.';
-    private const NOT_FOUND     = 'No contact was found with this email address.';
     private const GENERIC_ERROR = 'We could not save your details. Please try again later.';
 
     /**
@@ -126,16 +125,36 @@ final class AjaxUpdateContactTest extends \WP_Ajax_UnitTestCase {
     }
 
     /**
-     * No matching record: 404.
+     * No matching record: the visitor gets exactly the reply of a match (no email enumeration)
+     * and nothing is updated.
      */
-    public function test_returns_404_when_no_record_matches(): void {
+    public function test_unknown_email_gets_the_same_reply_as_a_match(): void {
+        $this->fake_responses(
+            array(
+                self::json_response(
+                    200,
+                    array(
+                        'searchRecords' => array(
+                            array(
+                                'attributes' => array( 'type' => 'Contact' ),
+                                'Id'         => '0035g00000AbCdEAAZ',
+                            ),
+                        ),
+                    )
+                ),
+                new Response( 204 ),
+            )
+        );
+        $found_reply          = $this->submit( self::form() );
+        $this->_last_response = '';
+
         $this->fake_responses( array( self::json_response( 200, array( 'searchRecords' => array() ) ) ) );
 
-        $response = $this->submit( self::form() );
+        $not_found_reply = $this->submit( self::form( 'nobody@acme.com' ) );
 
-        $this->assertFalse( $response['success'] );
-        $this->assertSame( self::NOT_FOUND, $response['data']['message'] );
-        $this->assertCount( 1, $this->sent_requests );
+        $this->assertSame( $found_reply, $not_found_reply );
+        $this->assertTrue( $not_found_reply['success'] );
+        $this->assertCount( 1, $this->sent_requests, 'Search only: nothing is updated.' );
     }
 
     /**
@@ -165,6 +184,11 @@ final class AjaxUpdateContactTest extends \WP_Ajax_UnitTestCase {
         $this->assertSame( 'Your details have been saved.', $response['data']['message'] );
         $this->assertSame( 'PATCH', $this->sent_requests[1]->getMethod() );
         $this->assertSame( '/services/data/v57.0/sobjects/Contact/0035g00000AbCdEAAZ', $this->sent_requests[1]->getUri()->getPath() );
+
+        $body = json_decode( (string) $this->sent_requests[1]->getBody(), true );
+        $this->assertSame( array( 'Website_Contact_Form__c' ), array_keys( $body ) );
+        $this->assertMatchesRegularExpression( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', $body['Website_Contact_Form__c'] );
+        $this->assertEqualsWithDelta( time(), strtotime( $body['Website_Contact_Form__c'] ), 5 );
     }
 
     /**

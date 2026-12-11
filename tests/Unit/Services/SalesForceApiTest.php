@@ -188,6 +188,50 @@ final class SalesForceApiTest extends TestCase {
     }
 
     /**
+     * Only the contact form field is sent, set to the submission time in UTC (ISO 8601).
+     */
+    public function test_update_contact_by_id_sets_the_contact_form_field_to_the_submission_time(): void {
+        $this->given_connected();
+        $this->fake_responses( array( new Response( 204 ) ) );
+
+        SalesForceApi::update_contact_by_id( '0035g00000AbCdEAAZ', 'Contact', 1765450245 );
+
+        $this->assertSame(
+            array( 'Website_Contact_Form__c' => '2025-12-11T10:50:45Z' ),
+            json_decode( (string) $this->sent_requests[0]->getBody(), true )
+        );
+    }
+
+    /**
+     * The field configured in the settings is used.
+     */
+    public function test_update_contact_by_id_uses_the_configured_field(): void {
+        $this->given_connected();
+        $this->options['_rtsc_salesforce_settings']['contact_form_field'] = 'acme__Last_Web_Contact__c';
+        $this->fake_responses( array( new Response( 204 ) ) );
+
+        SalesForceApi::update_contact_by_id( '0035g00000AbCdEAAZ' );
+
+        $body = json_decode( (string) $this->sent_requests[0]->getBody(), true );
+        $this->assertSame( array( 'acme__Last_Web_Contact__c' ), array_keys( $body ) );
+        $this->assertEqualsWithDelta( time(), strtotime( $body['acme__Last_Web_Contact__c'] ), 5, 'Defaults to now.' );
+    }
+
+    /**
+     * Name fields are never overwritten anymore.
+     */
+    public function test_update_contact_by_id_does_not_touch_names(): void {
+        $this->given_connected();
+        $this->fake_responses( array( new Response( 204 ) ) );
+
+        SalesForceApi::update_contact_by_id( '0035g00000AbCdEAAZ' );
+
+        $body = (string) $this->sent_requests[0]->getBody();
+        $this->assertStringNotContainsString( 'FirstName', $body );
+        $this->assertStringNotContainsString( 'LastName', $body );
+    }
+
+    /**
      * Contact is the default SObject.
      */
     public function test_update_contact_by_id_defaults_to_contact(): void {

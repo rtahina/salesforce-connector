@@ -8,7 +8,6 @@
 namespace RTahina\SalesforceConnector\Hooks;
 
 use RTahina\SalesforceConnector\Contracts\HookContract;
-use RTahina\SalesforceConnector\DTOs\SalesForceConfig;
 use RTahina\SalesforceConnector\Services\SalesForce;
 use RTahina\SalesforceConnector\Services\SalesForceLoginSession;
 use WP_Error;
@@ -87,7 +86,7 @@ final class SalesForceLoginHook implements HookContract {
             exit;
         }
 
-        // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- Fixed SalesForce login host, not user input.
+        // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- SalesForce login host, restricted to SalesForce domains by SalesForceConfig.
         wp_redirect( $url );
         exit;
     }
@@ -109,7 +108,7 @@ final class SalesForceLoginHook implements HookContract {
         $salesforce = new SalesForce();
         $config     = $salesforce->get_config();
 
-        if ( ! $config instanceof SalesForceConfig || '' === $config->client_id || '' === $config->client_secret ) {
+        if ( ! $config->has_credentials() ) {
             return new WP_Error(
                 'rtsc_sf_missing_config',
                 __( 'The SalesForce client ID and secret are not set.', 'rtahina-salesforce-connector' ),

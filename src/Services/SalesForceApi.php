@@ -69,13 +69,19 @@ class SalesForceApi {
     }
 
     /**
-     * Updates a Contact or Lead.
+     * Records a contact form submission on a Contact or Lead.
      *
-     * @param string $record_id SalesForce record ID.
-     * @param string $sobject   SObject type: Contact or Lead.
+     * Sets the custom Date/Time field chosen in the settings (by default
+     * Website_Contact_Form__c) to the submission time, in UTC. The field must
+     * exist on the SObject in SalesForce: otherwise SalesForce answers with an
+     * INVALID_FIELD error, which is returned and logged.
+     *
+     * @param string   $record_id SalesForce record ID.
+     * @param string   $sobject   SObject type: Contact or Lead.
+     * @param int|null $timestamp Submission time as a Unix timestamp, null for now.
      * @return array{status: int, data: mixed, headers: array<string, string[]>}|WP_Error
      */
-    public static function update_contact_by_id( string $record_id, string $sobject = 'Contact' ): array|WP_Error {
+    public static function update_contact_by_id( string $record_id, string $sobject = 'Contact', ?int $timestamp = null ): array|WP_Error {
         if ( ! in_array( $sobject, self::UPDATABLE_SOBJECTS, true ) ) {
             return new WP_Error( 'rtsc_invalid_sobject', __( 'This SalesForce record type cannot be updated.', 'rtahina-salesforce-connector' ), array( 'status' => 422 ) );
         }
@@ -85,9 +91,11 @@ class SalesForceApi {
             return new WP_Error( 'rtsc_invalid_record_id', __( 'Invalid SalesForce record ID.', 'rtahina-salesforce-connector' ), array( 'status' => 422 ) );
         }
 
+        $field = ( new SalesForceService() )->get_config()->contact_form_field;
+
         $params = array(
-            'FirstName' => 'Tahx',
-            'LastName'  => 'Rax.',
+            // ISO 8601 in UTC, the format of SalesForce Date/Time fields.
+            $field => gmdate( 'Y-m-d\TH:i:s\Z', $timestamp ?? time() ),
         );
 
         // Success is "204 No Content": check the status, not the body.
