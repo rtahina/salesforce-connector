@@ -12,6 +12,11 @@ namespace RTahina\SalesforceConnector\DTOs;
  *
  * DTO for SalesForce config
  *
+ * The code_challenge and code_verifier properties are no longer used (PKCE
+ * values are generated for each login by SalesForceLoginSession). They stay
+ * until the config is stored as an array, because unserializing an object
+ * saved by earlier versions fails if they are removed.
+ *
  * @since 1.0.0
  */
 final readonly class SalesForceConfig {

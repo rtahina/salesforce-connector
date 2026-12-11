@@ -7,6 +7,7 @@
 
 namespace RTahina\SalesforceConnector;
 
+use RTahina\SalesforceConnector\Hooks\SalesForceLoginHook;
 use RTahina\SalesforceConnector\Services\SalesForce;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -67,7 +68,7 @@ if ( isset( $_POST['revoke'] ) ) {
             <?php if ( false === $rtsc_token_info || '' === $rtsc_token_info->refresh_token ) : ?>
                 <p><?php _e( 'Connect to SalesForce to be able to use the plugin', 'rtahina-salesforce-connector' ); ?></p>
                 <p>
-                    <a href="<?php echo esc_url( $rtsc_salesforce->login_url() ); ?>">Login to SalesForce</a>
+                    <a href="<?php echo esc_url( SalesForceLoginHook::url() ); ?>"><?php esc_html_e( 'Login to SalesForce', 'rtahina-salesforce-connector' ); ?></a>
                 </p>
             <?php else : ?>
                 <?php
@@ -102,18 +103,6 @@ if ( isset( $_POST['revoke'] ) ) {
                     <label for="rtsc-sf-client-secret">
                         <?php _e( 'SalesForce Client Secret', 'rtahina-salesforce-connector' ); ?>
                         <textarea id="rtsc-sf-client-secret" name="rtsc-sf-client-secret"><?php echo esc_html( $rtsc_config->client_secret ); ?></textarea>
-                    </label>
-                </div>
-                <div class="row">
-                    <label for="rtsc-sf-code-challenge">
-                        <?php _e( 'Code Challenge', 'rtahina-salesforce-connector' ); ?>
-                        <textarea id="rtsc-sf-code-challenge" name="rtsc-sf-code-challenge"><?php echo esc_html( $rtsc_config->code_challenge ); ?></textarea>
-                    </label>
-                </div>
-                <div class="row">
-                    <label for="rtsc-sf-code-verifier">
-                        <?php _e( 'Code Verifier', 'rtahina-salesforce-connector' ); ?>
-                        <textarea id="rtsc-sf-code-verifier" name="rtsc-sf-code-verifier"><?php echo esc_html( $rtsc_config->code_verifier ); ?></textarea>
                     </label>
                 </div>
                 <input type="submit" name="rtsc-sf-save-keys" class="button button-primary" value="Save Configuration">

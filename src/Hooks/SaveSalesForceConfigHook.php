@@ -48,10 +48,8 @@ final class SaveSalesForceConfigHook implements HookContract {
                 $errors          = array();
                 $rtsc_sf_service = new SalesForce();
 
-                $rtsc_client_id      = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-client-id'] ?? '' ) );
-                $rtscclient_secret   = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-client-secret'] ?? '' ) );
-                $rtsc_code_challenge = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-code-challenge'] ?? '' ) );
-                $rtsc_code_verifier  = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-code-verifier'] ?? '' ) );
+                $rtsc_client_id    = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-client-id'] ?? '' ) );
+                $rtscclient_secret = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-client-secret'] ?? '' ) );
 
                 if ( empty( $rtsc_client_id ) ) {
                     $errors['rtsc-sf-client-id'] = __( 'Client ID field is required.', 'rtahina-salesforce-connector' );
@@ -61,16 +59,8 @@ final class SaveSalesForceConfigHook implements HookContract {
                     $errors['rtsc-sf-client-secret'] = __( 'Client Secret field is required.', 'rtahina-salesforce-connector' );
                 }
 
-                if ( empty( $rtsc_code_challenge ) ) {
-                    $errors['rtsc-sf-code-challenge'] = __( 'Code Challenge field is required.', 'rtahina-salesforce-connector' );
-                }
-
-                if ( empty( $rtsc_code_verifier ) ) {
-                    $errors['rtsc-sf-code-verifier'] = __( 'Code Verifier field is required.', 'rtahina-salesforce-connector' );
-                }
-
                 if ( ! empty( $errors ) ) {
-                    set_transient( 'rtsc_sf_config_form_errors_' . get_current_user_id(), $errors, 45 );
+                    AdminNoticesHook::add_errors( $errors );
                     wp_safe_redirect(
                         add_query_arg(
                             array(
@@ -84,10 +74,11 @@ final class SaveSalesForceConfigHook implements HookContract {
                 }
 
                 // Valid — save data, then redirect with a success flag.
-                $rtsc_config = new SalesForceConfig( $rtsc_client_id, $rtscclient_secret, $rtsc_code_challenge, $rtsc_code_verifier );
+                // The PKCE challenge and verifier are generated for each login by SalesForceLoginSession.
+                $rtsc_config = new SalesForceConfig( $rtsc_client_id, $rtscclient_secret );
                 $rtsc_sf_service->save_config( $rtsc_config );
 
-                set_transient( 'rtsc_sf_config_form_success_' . get_current_user_id(), true, 45 );
+                AdminNoticesHook::add_success();
                 wp_safe_redirect(
                     add_query_arg(
                         array(

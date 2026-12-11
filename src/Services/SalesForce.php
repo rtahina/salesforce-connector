@@ -82,10 +82,11 @@ class SalesForce {
     /**
      * Exchanges an authorization code for a token and saves it.
      *
-     * @param string $code Authorization code received on the callback URL.
+     * @param string $code          Authorization code received on the callback URL.
+     * @param string $code_verifier PKCE verifier of the login attempt, from SalesForceLoginSession::consume().
      * @return SalesForceToken|WP_Error
      */
-    public static function request_token( string $code ): SalesForceToken|WP_Error {
+    public static function request_token( string $code, string $code_verifier ): SalesForceToken|WP_Error {
         $config = ( new self() )->get_config();
 
         if ( ! $config instanceof SalesForceConfig || '' === $config->client_id || '' === $config->client_secret ) {
@@ -104,7 +105,7 @@ class SalesForce {
                     'client_id'     => $config->client_id,
                     'client_secret' => $config->client_secret,
                     'redirect_uri'  => RTSC_SALESFORCE_CALLBACK,
-                    'code_verifier' => $config->code_verifier,
+                    'code_verifier' => $code_verifier,
                 ),
             )
         );
@@ -219,21 +220,23 @@ class SalesForce {
     }
 
     /**
-     * Builds the SalesForce login URL.
+     * Builds the SalesForce login URL for one login attempt.
      *
+     * @param string $state          Random state from SalesForceLoginSession::start().
+     * @param string $code_challenge PKCE challenge from SalesForceLoginSession::start().
      * @return string
      */
-    public function login_url(): string {
+    public function login_url( string $state, string $code_challenge ): string {
         $config = $this->get_config();
 
         $params = array(
             'response_type'         => 'code',
-            'state'                 => RTSC_SALESFORCE_CALLBACK,
+            'state'                 => $state,
             'client_id'             => $config instanceof SalesForceConfig ? $config->client_id : '',
             'redirect_uri'          => RTSC_SALESFORCE_CALLBACK,
             'scope'                 => 'api refresh_token',
             'code_challenge_method' => 'S256',
-            'code_challenge'        => $config instanceof SalesForceConfig ? $config->code_challenge : '',
+            'code_challenge'        => $code_challenge,
         );
 
         return self::RTSC_SALESFORCE_AUTH_ENDPOINT . '/authorize?' . http_build_query( $params, '', '&', PHP_QUERY_RFC3986 );

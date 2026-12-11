@@ -46,7 +46,7 @@ final class OAuthFlowTest extends \WP_UnitTestCase {
     public function test_request_token_saves_the_token(): void {
         $this->fake_responses( array( self::token_response( array( 'refresh_token' => 'first-refresh-token' ) ) ) );
 
-        $token = SalesForce::request_token( 'auth-code' );
+        $token = SalesForce::request_token( 'auth-code', 'verifier' );
 
         $this->assertInstanceOf( SalesForceToken::class, $token );
         $this->assertSame( 'first-refresh-token', SalesForce::get_token()->refresh_token );
@@ -72,7 +72,7 @@ final class OAuthFlowTest extends \WP_UnitTestCase {
     public function test_request_token_accepts_a_response_without_refresh_token(): void {
         $this->fake_responses( array( self::token_response() ) );
 
-        $token = SalesForce::request_token( 'auth-code' );
+        $token = SalesForce::request_token( 'auth-code', 'verifier' );
 
         $this->assertInstanceOf( SalesForceToken::class, $token );
         $this->assertSame( '', $token->refresh_token );
@@ -84,7 +84,7 @@ final class OAuthFlowTest extends \WP_UnitTestCase {
     public function test_request_token_is_never_retried(): void {
         $this->fake_responses( array( new Response( 503 ) ) );
 
-        $result = SalesForce::request_token( 'auth-code' );
+        $result = SalesForce::request_token( 'auth-code', 'verifier' );
 
         $this->assertWPError( $result );
         $this->assertCount( 1, $this->sent_requests );
@@ -107,7 +107,7 @@ final class OAuthFlowTest extends \WP_UnitTestCase {
             )
         );
 
-        $result = SalesForce::request_token( 'used-code' );
+        $result = SalesForce::request_token( 'used-code', 'verifier' );
 
         $this->assertSame( 'rtsc_sf_invalid_grant', $result->get_error_code() );
         $this->assertSame( 'authentication failure', $result->get_error_message() );
@@ -120,7 +120,7 @@ final class OAuthFlowTest extends \WP_UnitTestCase {
     public function test_request_token_rejects_responses_without_access_token(): void {
         $this->fake_responses( array( self::json_response( 200, array( 'instance_url' => 'https://acme.my.salesforce.com' ) ) ) );
 
-        $this->assertSame( 'rtsc_sf_invalid_token_response', SalesForce::request_token( 'auth-code' )->get_error_code() );
+        $this->assertSame( 'rtsc_sf_invalid_token_response', SalesForce::request_token( 'auth-code', 'verifier' )->get_error_code() );
         $this->assertFalse( SalesForce::get_token() );
     }
 
@@ -131,7 +131,7 @@ final class OAuthFlowTest extends \WP_UnitTestCase {
         delete_option( '_rtsc_salesforce_config' );
         $this->fake_responses( array() );
 
-        $this->assertSame( 'rtsc_sf_missing_config', SalesForce::request_token( 'auth-code' )->get_error_code() );
+        $this->assertSame( 'rtsc_sf_missing_config', SalesForce::request_token( 'auth-code', 'verifier' )->get_error_code() );
         $this->assertCount( 0, $this->sent_requests );
     }
 
@@ -317,7 +317,7 @@ final class OAuthFlowTest extends \WP_UnitTestCase {
      * The login URL is properly encoded.
      */
     public function test_login_url_is_encoded(): void {
-        $url = ( new SalesForce() )->login_url();
+        $url = ( new SalesForce() )->login_url( 'the/state+', 'challenge' );
 
         $this->assertStringStartsWith( 'https://login.salesforce.com/services/oauth2/authorize?', $url );
 
@@ -327,5 +327,6 @@ final class OAuthFlowTest extends \WP_UnitTestCase {
         $this->assertSame( 'client-id', $query['client_id'] );
         $this->assertSame( 'challenge', $query['code_challenge'] );
         $this->assertSame( 'S256', $query['code_challenge_method'] );
+        $this->assertSame( 'the/state+', $query['state'] );
     }
 }
