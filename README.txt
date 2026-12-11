@@ -3,7 +3,7 @@ Contributors: r1lita
 Tags: connector, salesforce, CRM
 Requires at least: 6.9
 Tested up to: 6.9.4
-Stable tag: 0.3.0
+Stable tag: 0.3.1
 Requires PHP: 8.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -38,12 +38,23 @@ To use another field, enter its API name in Tools > SalesForce connection > Sett
 
 No. Visitors get the same reply whether or not their email address matches a Contact or Lead, and unmatched email addresses are neither stored nor logged.
 
+= How do I disconnect the website from SalesForce? =
+
+Go to Tools > SalesForce connection and click "Revoke connection" in the Connect tab. The plugin revokes its token on SalesForce, then forgets it. If SalesForce cannot be reached, the website stays connected and an error is shown. Only administrators can connect or disconnect the website.
+
 = Requirements =
 
 * PHP 8.2 or higher
 * WordPress 6.9 or higher
 
 == Changelog ==
+
+= 0.3.1 =
+* Fixed: the settings form could not be saved (its address contained the admin URL twice).
+* Fixed: a failed "Revoke connection" shows an error notice instead of a blank page, and the website stays connected.
+* Security: the access token is no longer displayed on the settings page.
+* Security: the settings and revoke forms are handled by dedicated, nonce-protected admin actions restricted to administrators.
+* Changed: the Connect tab shows the token issue date in the site's date format and time zone.
 
 = 0.3.0 =
 * Changed: the contact form no longer changes the first and last name of the matching Contact or Lead; it sets the Website_Contact_Form__c Date/Time field (configurable) to the submission date and time.
@@ -64,6 +75,9 @@ No. Visitors get the same reply whether or not their email address matches a Con
 * Basic connection to a SalesForce instance
 
 == Upgrade Notice ==
+
+= 0.3.1 =
+Fixes saving the settings form and no longer displays the access token. Recommended for all users.
 
 = 0.3.0 =
 Before upgrading, create the Website_Contact_Form__c Date/Time field on Contact and Lead in SalesForce: the contact form now writes the submission date there. Requires PHP 8.2. Your client ID and secret are kept.

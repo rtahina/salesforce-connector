@@ -13,6 +13,7 @@ use RTahina\SalesforceConnector\Hooks\AdminAssetsHook;
 use RTahina\SalesforceConnector\Hooks\AjaxHook;
 use RTahina\SalesforceConnector\Hooks\BlocksHook;
 use RTahina\SalesforceConnector\Hooks\EnqueueScriptsHook;
+use RTahina\SalesforceConnector\Hooks\RevokeSalesForceHook;
 use RTahina\SalesforceConnector\Hooks\SalesForceCallbackHook;
 use RTahina\SalesforceConnector\Hooks\SalesForceLoginHook;
 use RTahina\SalesforceConnector\Hooks\SaveSalesForceConfigHook;
@@ -102,6 +103,7 @@ class SalesForceConnector {
         SaveSalesForceConfigHook::action();
         AdminNoticesHook::action();
         SalesForceLoginHook::action();
+        RevokeSalesForceHook::action();
         SalesForceCallbackHook::action();
         BlocksHook::action();
         AjaxHook::action();

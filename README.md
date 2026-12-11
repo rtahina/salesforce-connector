@@ -45,6 +45,14 @@ You can use another field name: enter its API name in **Tools → SalesForce con
 3. Set the **Login URL**: `https://login.salesforce.com` (production), `https://test.salesforce.com` (sandbox) or your My Domain URL, such as `https://acme.my.salesforce.com`.
 4. Save, open the **Connect** tab and click **Login to SalesForce**.
 
+Once connected, the **Connect** tab shows the SalesForce instance URL and when the current token was issued. Tokens are never displayed.
+
+### Disconnect
+
+Click **Revoke connection** in the **Connect** tab. The plugin revokes its token on SalesForce, then forgets it. If SalesForce cannot be reached, the website stays connected and an error is shown: try again later.
+
+Only administrators (users with the `manage_options` capability) can see the settings page, connect or disconnect the website.
+
 ## Privacy
 
 The form gives visitors the same reply whether or not their email address is found in SalesForce, so it cannot be used to find out who is in your CRM. Email addresses that match no Contact or Lead are not stored or logged.

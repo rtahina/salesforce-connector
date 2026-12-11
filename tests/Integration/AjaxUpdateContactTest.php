@@ -34,6 +34,13 @@ final class AjaxUpdateContactTest extends \WP_Ajax_UnitTestCase {
         parent::set_up();
         $this->set_up_salesforce();
         $this->connect();
+
+        // AJAX requests run admin_init, where WordPress checks wordpress.org for updates once its
+        // cache expires: without network access that warning fails a random test. The WP test
+        // case restores the hooks after each test.
+        remove_action( 'admin_init', '_maybe_update_core' );
+        remove_action( 'admin_init', '_maybe_update_plugins' );
+        remove_action( 'admin_init', '_maybe_update_themes' );
     }
 
     /**

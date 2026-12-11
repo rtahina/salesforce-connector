@@ -74,15 +74,7 @@ final class SalesForceLoginHook implements HookContract {
             }
 
             AdminNoticesHook::add_errors( array( $url->get_error_message() ) );
-            wp_safe_redirect(
-                add_query_arg(
-                    array(
-                        'page' => 'rtahina-salesforce-connector',
-                        'tab'  => 'keys',
-                    ),
-                    admin_url( 'admin.php' )
-                )
-            );
+            wp_safe_redirect( AdminMenuHooks::url( 'keys' ) );
             exit;
         }
 

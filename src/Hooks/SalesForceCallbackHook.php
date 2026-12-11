@@ -93,15 +93,7 @@ final class SalesForceCallbackHook implements HookContract {
         }
 
         nocache_headers();
-        wp_safe_redirect(
-            add_query_arg(
-                array(
-                    'page' => 'rtahina-salesforce-connector',
-                    'tab'  => 'connect',
-                ),
-                admin_url( 'admin.php' )
-            )
-        );
+        wp_safe_redirect( AdminMenuHooks::url( 'connect' ) );
         exit;
     }
 

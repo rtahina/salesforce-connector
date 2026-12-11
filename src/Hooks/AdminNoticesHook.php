@@ -51,7 +51,7 @@ final class AdminNoticesHook implements HookContract {
             'admin_notices',
             function () {
                 $screen = get_current_screen();
-                if ( ! $screen || strpos( $screen->id, 'rtahina-salesforce-connector' ) === false ) {
+                if ( ! $screen || ! str_contains( $screen->id, AdminMenuHooks::PAGE_SLUG ) ) {
                     return;
                 }
 
@@ -68,10 +68,12 @@ final class AdminNoticesHook implements HookContract {
                     delete_transient( self::ERRORS_TRANSIENT . $user_id );
                 }
 
-                if ( get_transient( self::SUCCESS_TRANSIENT . $user_id ) ) {
-                    echo '<div class="notice notice-success is-dismissible"><p>' .
-                    esc_html__( 'Settings saved successfully.', 'rtahina-salesforce-connector' ) .
-                    '</p></div>';
+                $success = get_transient( self::SUCCESS_TRANSIENT . $user_id );
+                if ( is_string( $success ) && '' !== $success ) {
+                    printf(
+                        '<div class="notice notice-success is-dismissible"><p>%s</p></div>',
+                        esc_html( $success )
+                    );
                     delete_transient( self::SUCCESS_TRANSIENT . $user_id );
                 }
             }
@@ -89,11 +91,12 @@ final class AdminNoticesHook implements HookContract {
     }
 
     /**
-     * Queues the "settings saved" notice for the current user.
+     * Queues a success notice for the current user's next visit to the settings page.
      *
+     * @param string $message Plain-text message, escaped when shown.
      * @return void
      */
-    public static function add_success(): void {
-        set_transient( self::SUCCESS_TRANSIENT . get_current_user_id(), true, self::TTL );
+    public static function add_success( string $message ): void {
+        set_transient( self::SUCCESS_TRANSIENT . get_current_user_id(), $message, self::TTL );
     }
 }

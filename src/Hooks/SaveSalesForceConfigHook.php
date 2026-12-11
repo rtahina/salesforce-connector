@@ -19,6 +19,12 @@ use RTahina\SalesforceConnector\Services\SalesForce;
  * @since 1.0.0
  */
 final class SaveSalesForceConfigHook implements HookContract {
+
+    /**
+     * The admin-post.php action, also used as nonce action.
+     */
+    public const ACTION = 'rtsc_salesforce_save_settings';
+
     // phpcs:disable Squiz.Commenting.FunctionComment.Missing
     private function __construct() {
         // phpcs:enable
@@ -32,7 +38,7 @@ final class SaveSalesForceConfigHook implements HookContract {
      * @return void
      */
     public static function action(): void {
-        add_action( 'admin_init', array( self::class, 'handle_save' ) );
+        add_action( 'admin_post_' . self::ACTION, array( self::class, 'handle_save' ) );
     }
 
     /**
@@ -41,15 +47,7 @@ final class SaveSalesForceConfigHook implements HookContract {
      * @return void
      */
     public static function handle_save(): void {
-        // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.NonceVerification.Recommended -- Only detects the form; the nonce is checked below.
-        $page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
-
-        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only detects the form; the nonce is checked below.
-        if ( ! isset( $_POST['rtsc-sf-save-keys'] ) || 'rtahina-salesforce-connector' !== $page ) {
-            return;
-        }
-
-        check_admin_referer( 'rtsc_save-salesfoce-config', 'rtsc_save-salesfoce-config-nonce' );
+        check_admin_referer( self::ACTION );
 
         if ( ! current_user_can( SalesForceCallbackHook::CAPABILITY ) ) {
             wp_die( esc_html__( 'Insufficient permissions.', 'rtahina-salesforce-connector' ), '', array( 'response' => 403 ) );
@@ -63,18 +61,10 @@ final class SaveSalesForceConfigHook implements HookContract {
             AdminNoticesHook::add_errors( $config );
         } else {
             $salesforce->save_config( $config );
-            AdminNoticesHook::add_success();
+            AdminNoticesHook::add_success( __( 'Settings saved.', 'rtahina-salesforce-connector' ) );
         }
 
-        wp_safe_redirect(
-            add_query_arg(
-                array(
-                    'page' => 'rtahina-salesforce-connector',
-                    'tab'  => 'keys',
-                ),
-                admin_url( 'admin.php' )
-            )
-        );
+        wp_safe_redirect( AdminMenuHooks::url( 'keys' ) );
         exit;
     }
 
