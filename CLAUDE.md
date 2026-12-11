@@ -24,6 +24,10 @@ Read the relevant file in `.agents/skills/` before starting a matching task:
 - Lint PHP: `.\vendor\bin\phpcs`
 - Build blocks: `npm run build:blocks`
 - Run Static Analysis: `.\vendor\bin\phpstan analyse`
+- Unit tests (no WordPress, Brain Monkey stubs): `composer test:unit`
+- Integration/feature tests (WP test suite, needs the `wordpress_test` database, see `tests/wp-tests-config.php`): `composer test:integration`
+- All tests: `composer test`
+- SalesForce is never called in tests: fake its responses with `tests/Support/FakesSalesForceHttp.php`
 
 ## Before you generate anything
 

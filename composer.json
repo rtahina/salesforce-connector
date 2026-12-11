@@ -5,6 +5,19 @@
 			"RTahina\\SalesforceConnector\\": "src/"
 		}
 	},
+	"autoload-dev": {
+		"psr-4": {
+			"RTahina\\SalesforceConnector\\Tests\\": "tests/"
+		}
+	},
+	"scripts": {
+		"test:unit": "phpunit",
+		"test:integration": "phpunit -c phpunit-integration.xml.dist",
+		"test": [
+			"@test:unit",
+			"@test:integration"
+		]
+	},
 	"authors": [
 		{
 			"name": "Tahina Rakototmanarivo",
@@ -22,7 +35,11 @@
 		"phpstan/phpstan": "^2.2",
 		"szepeviktor/phpstan-wordpress": "^2.0",
 		"phpstan/extension-installer": "^1.4",
-		"php-stubs/wordpress-stubs": "^6.9"
+		"php-stubs/wordpress-stubs": "^6.9",
+		"phpunit/phpunit": "^9.6",
+		"yoast/phpunit-polyfills": "^4.0",
+		"wp-phpunit/wp-phpunit": "7.1.5",
+		"brain/monkey": "^2.6"
 	},
 	"require": {
 		"caseyamcl/guzzle_retry_middleware": "^3.0"

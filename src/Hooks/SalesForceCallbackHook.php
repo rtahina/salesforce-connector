@@ -55,19 +55,17 @@ final class SalesForceCallbackHook implements HookContract {
                     $errors = array();
                     // Parameters from SalesForce upon authoriation code request.
                     if ( isset( $_GET['code'] ) && isset( $_GET['state'] ) ) {
-                        $rtsc_salesforce = new SalesForce();
-                        $rtsc_code       = sanitize_text_field( wp_unslash( $_GET['code'] ) );
-                        $rtsc_state      = sanitize_text_field( wp_unslash( $_GET['state'] ) );
+                        $rtsc_code  = sanitize_text_field( wp_unslash( $_GET['code'] ) );
+                        $rtsc_state = sanitize_text_field( wp_unslash( $_GET['state'] ) );
 
                         if ( RTSC_SALESFORCE_CALLBACK === $rtsc_state ) {
 
-                            $token_info = $rtsc_salesforce->get_token( $rtsc_code );
-                            $token_info = json_decode( $token_info );
+                            $token_info = SalesForce::request_token( $rtsc_code );
 
                             // On error.
-                            if ( ! empty( $token_info->error ) ) {
+                            if ( is_wp_error( $token_info ) ) {
                                 // Todo: Change the transient name to a more global one.
-                                set_transient( 'rtsc_sf_config_form_errors_' . get_current_user_id(), array( $token_info->error_description ), 45 );
+                                set_transient( 'rtsc_sf_config_form_errors_' . get_current_user_id(), array( $token_info->get_error_message() ), 45 );
                             }
                         }
                     }

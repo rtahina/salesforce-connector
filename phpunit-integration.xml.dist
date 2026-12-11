@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!--
+	Feature/integration tests: run inside WordPress with the official WP test suite and a dedicated
+	test database (see tests/wp-tests-config.php). SalesForce itself is never called: HTTP responses are faked.
+	Run: composer test:integration
+-->
+<phpunit
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+	bootstrap="tests/Integration/bootstrap.php"
+	colors="true"
+	failOnRisky="true"
+	failOnWarning="true"
+>
+	<testsuites>
+		<testsuite name="integration">
+			<directory suffix="Test.php">tests/Integration</directory>
+		</testsuite>
+	</testsuites>
+	<coverage>
+		<include>
+			<directory suffix=".php">src/Services</directory>
+			<directory suffix=".php">src/DTOs</directory>
+			<file>src/Hooks/AjaxHook.php</file>
+		</include>
+	</coverage>
+</phpunit>

@@ -6,89 +6,83 @@
  */
 
 namespace RTahina\SalesforceConnector\Services;
+
+use RTahina\SalesforceConnector\Services\SalesForce as SalesForceService;
 use WP_Error;
 
-use GuzzleHttp\Client;
-use GuzzleHttp\HandlerStack;
-use GuzzleRetry\GuzzleRetryMiddleware;
-use RTahina\SalesforceConnector\Services\SalesForce as SalesForceService;
-
 /**
- * SalesForce class
+ * SalesForceApi class
  *
- * All the class's properties and methods
+ * Calls to the SalesForce REST API.
  *
  * @since 1.0.0
  */
 class SalesForceApi {
 
-    public const API_RETRY_LIMIT = 3;
-    public const RETRYABLE_CODES = array( 408, 429, 500, 502, 503, 504 );
+    /**
+     * SObjects this plugin is allowed to update.
+     */
+    public const UPDATABLE_SOBJECTS = array( 'Contact', 'Lead' );
 
     /**
      * Search SalesForce contacts/leads by email.
      *
-     * @param string $email Contact/Lead email address
-     * @return array|WP_Error User's SalesForce ID or WP_Error
+     * @param string $email Contact/Lead email address.
+     * @return array<int, array{id: string, type: string}>|WP_Error Matching records (possibly empty) or WP_Error.
      */
-    public static function find_user_by_email( string $email, int $retry = 0 ): array|WP_Error {
-        if ( self::API_RETRY_LIMIT <= $retry ) {
-            return new \WP_Error( 'max_retries_reached', __( 'Maximum retires reached', 'rtahina-salesforce-connector' ), array( 'status' => 500 ) );
+    public static function find_user_by_email( string $email ): array|WP_Error {
+        if ( ! is_email( $email ) ) {
+            return new WP_Error( 'rtsc_invalid_email', __( 'Invalid email address.', 'rtahina-salesforce-connector' ), array( 'status' => 422 ) );
         }
 
-        if ( ! filter_var( $email, FILTER_VALIDATE_EMAIL ) ) {
-            return new \WP_Error( 'invalide_email', __( 'Invalide email address', 'rtahina-salesforce-connector' ), array( 'status' => 422 ) );
-        }
-
-        $token_info = SalesForceService::get_token();
-
-        if ( false === $token_info ) {
-            return new \WP_Error( 'invalide_json_format', __( 'Invalide JSON format response', 'rtahina-salesforce-connector' ), array( 'status' => 500 ) );
-        }
-
-        $headers = array(
-            'Content-Type'  => 'application/x-www-form-urlencoded',
-            'Accept'        => 'application/json',
-            'Authorization' => 'Bearer ' . $token_info->access_token,
+        $sosl = sprintf(
+            'FIND {"%s"} IN EMAIL FIELDS RETURNING Lead(Id WHERE IsConverted = false LIMIT 1), Contact(Id LIMIT 1)',
+            self::escape_sosl( $email )
         );
 
-        $path = '/services/data/' . SalesForceService::RTSC_SALESFORCE_API_VERSION . '/search/?q=FIND {"' . $email . '"} IN EMAIL FIELDS RETURNING Lead(Id WHERE IsConverted = FALSE LIMIT 1),Contact(Id LIMIT 1)';
+        // Guzzle URL-encodes the query, so characters such as "+" in an email survive.
+        $result = self::request( 'GET', '/search/', array( 'query' => array( 'q' => $sosl ) ) );
 
-        $stack = HandlerStack::create();
-        $stack->push( GuzzleRetryMiddleware::factory() );
-        $client = new Client( array( 'handler' => $stack ) );
+        if ( is_wp_error( $result ) ) {
+            return $result;
+        }
 
-        $response = $client->request(
-            'GET',
-            $token_info->instance_url . $path,
-            array(
-                'http_errors'        => false,
-                'max_retry_attempts' => self::API_RETRY_LIMIT,
-                'retry_on_status'    => array( 500, 503, 504, 429 ),
-                'headers'            => $headers,
-            ),
-        );
+        $records = is_array( $result['data'] ) ? ( $result['data']['searchRecords'] ?? null ) : null;
 
-        $body        = (string) $response->getBody();
-        $status_code = $response->getStatusCode();
-        $response    = json_decode( $body );
+        if ( ! is_array( $records ) ) {
+            $error = SalesForceHttp::to_wp_error( $result['status'], $result['data'] );
+            SalesForceHttp::log( $error );
+            return $error;
+        }
 
-        if ( 401 === $status_code ) {
-            $refreshed = SalesForceService::refresh_token();
-            if ( $refreshed instanceof \WP_Error ) {
-                return $refreshed;
+        $found = array();
+        foreach ( $records as $record ) {
+            if ( isset( $record['Id'], $record['attributes']['type'] ) ) {
+                $found[] = array(
+                    'id'   => (string) $record['Id'],
+                    'type' => (string) $record['attributes']['type'],
+                );
             }
-            return self::find_user_by_email( $email, $retry++ );
         }
 
-        return $response->searchRecords;
+        return $found;
     }
 
-    public static function update_contact_by_id( string $contact_id ): mixed {
-        $token_info = SalesForceService::get_token();
+    /**
+     * Updates a Contact or Lead.
+     *
+     * @param string $record_id SalesForce record ID.
+     * @param string $sobject   SObject type: Contact or Lead.
+     * @return array{status: int, data: mixed, headers: array<string, string[]>}|WP_Error
+     */
+    public static function update_contact_by_id( string $record_id, string $sobject = 'Contact' ): array|WP_Error {
+        if ( ! in_array( $sobject, self::UPDATABLE_SOBJECTS, true ) ) {
+            return new WP_Error( 'rtsc_invalid_sobject', __( 'This SalesForce record type cannot be updated.', 'rtahina-salesforce-connector' ), array( 'status' => 422 ) );
+        }
 
-        if ( false === $token_info ) {
-            return new \WP_Error( 'token_unfound', __( 'The token is not found or your WP website is not yet connected to your SalesForce instance.', 'rtahina-salesforce-connector' ), array( 'status' => 500 ) );
+        // SalesForce IDs are 15 or 18 alphanumeric characters; this also keeps the URL path safe.
+        if ( ! preg_match( '/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/', $record_id ) ) {
+            return new WP_Error( 'rtsc_invalid_record_id', __( 'Invalid SalesForce record ID.', 'rtahina-salesforce-connector' ), array( 'status' => 422 ) );
         }
 
         $params = array(
@@ -96,36 +90,74 @@ class SalesForceApi {
             'LastName'  => 'Rax.',
         );
 
-        $headers = array(
-            'Accept'        => 'application/json',
-            'Authorization' => 'Bearer ' . $token_info->access_token,
+        // Success is "204 No Content": check the status, not the body.
+        return self::request( 'PATCH', '/sobjects/' . $sobject . '/' . $record_id, array( 'json' => $params ) );
+    }
+
+    /**
+     * Sends an authenticated request to the REST API.
+     *
+     * On a 401 (expired session) the token is refreshed and the request is
+     * retried exactly once.
+     *
+     * @param string               $method  HTTP method.
+     * @param string               $path    Path after /services/data/{version}, starting with "/".
+     * @param array<string, mixed> $options Guzzle request options.
+     * @return array{status: int, data: mixed, headers: array<string, string[]>}|WP_Error
+     */
+    private static function request( string $method, string $path, array $options = array() ): array|WP_Error {
+        $token = SalesForceService::get_token();
+
+        if ( false === $token ) {
+            $token = SalesForceService::refresh_token(); // Returns a "not connected" error when there is nothing to refresh.
+            if ( is_wp_error( $token ) ) {
+                return $token;
+            }
+        }
+
+        $result = self::send_with_token( $token->instance_url, $token->access_token, $method, $path, $options );
+
+        if ( ! is_wp_error( $result ) || 401 !== SalesForceHttp::status_of( $result ) ) {
+            return $result;
+        }
+
+        $token = SalesForceService::refresh_token();
+
+        if ( is_wp_error( $token ) ) {
+            return $token;
+        }
+
+        return self::send_with_token( $token->instance_url, $token->access_token, $method, $path, $options );
+    }
+
+    /**
+     * Sends a request with the given access token.
+     *
+     * @param string               $instance_url SalesForce instance URL.
+     * @param string               $access_token Access token.
+     * @param string               $method       HTTP method.
+     * @param string               $path         Path after /services/data/{version}.
+     * @param array<string, mixed> $options      Guzzle request options.
+     * @return array{status: int, data: mixed, headers: array<string, string[]>}|WP_Error
+     */
+    private static function send_with_token( string $instance_url, string $access_token, string $method, string $path, array $options ): array|WP_Error {
+        $options['headers'] = array_merge(
+            $options['headers'] ?? array(),
+            array( 'Authorization' => 'Bearer ' . $access_token )
         );
 
-        $path = '/services/data/' . SalesForceService::RTSC_SALESFORCE_API_VERSION . '/sobjects/Contact/' . $contact_id;
+        $url = $instance_url . '/services/data/' . SalesForceService::RTSC_SALESFORCE_API_VERSION . $path;
 
-        $stack = HandlerStack::create();
-        $stack->push( GuzzleRetryMiddleware::factory() );
-        $client = new Client( array( 'handler' => $stack ) );
+        return SalesForceHttp::send( $method, $url, $options );
+    }
 
-        $response = $client->request(
-            'PATCH',
-            $token_info->instance_url . $path,
-            array(
-                'http_errors'        => false,
-                'max_retry_attempts' => self::API_RETRY_LIMIT,
-                'retry_on_status'    => array( 500, 503, 504, 429 ),
-                'headers'            => $headers,
-                'json'               => $params,
-            ),
-        );
-
-        $body        = (string) $response->getBody();
-        $status_code = $response->getStatusCode();
-        $response    = json_decode( $body );
-
-        return array(
-            'data' => $response,
-            'code' => $status_code,
-        );
+    /**
+     * Escapes SOSL reserved characters in a search term.
+     *
+     * @param string $term Search term.
+     * @return string
+     */
+    private static function escape_sosl( string $term ): string {
+        return (string) preg_replace( '/([?&|!{}\[\]()^~*:\\\\"\'+\-])/', '\\\\$1', $term );
     }
 }

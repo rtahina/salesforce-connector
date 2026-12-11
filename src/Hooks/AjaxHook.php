@@ -33,22 +33,58 @@ final class AjaxHook implements HookContract {
     }
 
     /**
-     * Search contacts/leads by email.
+     * Finds the Contact/Lead matching the submitted email and updates it.
      *
      * @return void
      */
     public static function update_sf_contact(): void {
-        $email = wp_unslash( $_POST['email'] ) ?? '';
+        check_ajax_referer( 'rtsc-nonce', 'nonce' );
 
-        $user_ids = SalesForceApi::find_user_by_email( $email );
+        $email = isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
 
-        if ( $user_ids instanceof \WP_Error ) {
-            wp_send_json( $user_ids, 500 );
+        if ( ! is_email( $email ) ) {
+            wp_send_json_error(
+                array( 'message' => __( 'Please enter a valid email address.', 'rtahina-salesforce-connector' ) ),
+                422
+            );
         }
 
-        $user_id         = $user_ids[0]->Id;
-        $update_response = SalesForceApi::update_contact_by_id( $user_id );
+        $records = SalesForceApi::find_user_by_email( $email );
 
-        wp_send_json( $update_response, 201 );
+        if ( is_wp_error( $records ) ) {
+            self::send_error();
+        }
+
+        if ( empty( $records ) ) {
+            wp_send_json_error(
+                array( 'message' => __( 'No contact was found with this email address.', 'rtahina-salesforce-connector' ) ),
+                404
+            );
+        }
+
+        $result = SalesForceApi::update_contact_by_id( $records[0]['id'], $records[0]['type'] );
+
+        if ( is_wp_error( $result ) ) {
+            self::send_error();
+        }
+
+        wp_send_json_success(
+            array( 'message' => __( 'Your details have been saved.', 'rtahina-salesforce-connector' ) )
+        );
+    }
+
+    /**
+     * Sends a generic error to the visitor.
+     *
+     * The SalesForce error itself is written to the debug log by SalesForceHttp
+     * and is never sent to the browser.
+     *
+     * @return never
+     */
+    private static function send_error(): never {
+        wp_send_json_error(
+            array( 'message' => __( 'We could not save your details. Please try again later.', 'rtahina-salesforce-connector' ) ),
+            502
+        );
     }
 }

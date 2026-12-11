@@ -7,16 +7,14 @@
 
 namespace RTahina\SalesforceConnector\Services;
 
-use GuzzleHttp\Client;
-use GuzzleHttp\HandlerStack;
-use GuzzleRetry\GuzzleRetryMiddleware;
 use RTahina\SalesforceConnector\DTOs\SalesForceConfig;
 use RTahina\SalesforceConnector\DTOs\SalesForceToken;
+use WP_Error;
 
 /**
  * SalesForce class
  *
- * All the class's properties and methods
+ * OAuth connection to SalesForce: login URL, token exchange, refresh and revoke.
  *
  * @since 1.0.0
  */
@@ -25,245 +23,236 @@ class SalesForce {
     protected const RTSC_TOKEN_OPTION             = '_rtsc_salesforce_token';
     protected const RTSC_CONFIG_OPTION            = '_rtsc_salesforce_config';
     protected const RTSC_SALESFORCE_AUTH_ENDPOINT = 'https://login.salesforce.com/services/oauth2';
-    protected const MAX_RETRY_ATTEMPTS            = 3;
     public const RTSC_SALESFORCE_API_VERSION      = 'v57.0';
 
     /**
-     * Saves the data from Salesforce
+     * Saves the token.
      *
-     * @param SalesForceToken $data JSon format string
+     * Stored as an array (not a serialized object) and not autoloaded, so the
+     * secrets are only loaded when needed.
+     *
+     * @param SalesForceToken $token The token to save.
      * @return void
      */
-    public function save_token( SalesForceToken $data ): void {
-        update_option( $this::RTSC_TOKEN_OPTION, $data );
+    public static function save_token( SalesForceToken $token ): void {
+        update_option( self::RTSC_TOKEN_OPTION, $token->to_array(), false );
     }
 
     /**
-     * Get token
+     * Deletes the stored token, which disconnects the site from SalesForce.
      *
-     * @param string $code Authorization code from Salesforce
-     * @return mixed $response Json format response on success or false on failure
+     * @return void
      */
-    public static function get_token( string $code = '' ): mixed {
+    public static function clear_token(): void {
+        delete_option( self::RTSC_TOKEN_OPTION );
+    }
 
-        if ( '' !== $code ) { // get initial token.
-            return ( new self() )->get_initial_token( $code );
+    /**
+     * Gets the stored token.
+     *
+     * @return SalesForceToken|false The token, or false when the site is not connected.
+     */
+    public static function get_token(): SalesForceToken|false {
+        $stored = get_option( self::RTSC_TOKEN_OPTION );
+
+        if ( $stored instanceof SalesForceToken ) { // Stored by earlier versions as an object.
+            $token = $stored;
+        } elseif ( is_array( $stored ) ) {
+            $token = SalesForceToken::from_array( $stored );
         } else {
-            return get_option( self::RTSC_TOKEN_OPTION );
+            return false;
         }
+
+        if ( '' === $token->access_token || '' === $token->instance_url ) {
+            return false;
+        }
+
+        return $token;
     }
 
     /**
-     * Get inital token
+     * Gets the stored token (used by the settings page).
      *
-     * @param string $code Authorization code from Salesforce
-     * @return string $response Json format response on success or false on failure
+     * @return SalesForceToken|false
      */
-    protected function get_initial_token( string $code ): string {
-        $config = $this->get_config();
-        $params = array(
-            'grant_type'    => 'authorization_code',
-            'code'          => $code,
-            'client_id'     => $config->client_id,
-            'client_secret' => $config->client_secret,
-            'redirect_uri'  => RTSC_SALESFORCE_CALLBACK,
-            'code_verifier' => $config->code_verifier,
-        );
-
-        $headers = array(
-            'Content-Type' => 'application/x-www-form-urlencoded',
-            'Accept'       => 'application/json',
-        );
-
-        $stack = HandlerStack::create();
-        $stack->push( GuzzleRetryMiddleware::factory() );
-
-        $client = new Client( array( 'handler' => $stack ) );
-
-        $response = $client->request(
-            'POST',
-            $this::RTSC_SALESFORCE_AUTH_ENDPOINT . '/token',
-            array(
-                'http_errors'        => false,
-                'max_retry_attempts' => self::MAX_RETRY_ATTEMPTS,
-                'retry_on_status'    => array( 500, 503, 504, 429 ),
-                'headers'            => $headers,
-                'form_params'        => $params,
-            ),
-        );
-
-        $body     = (string) $response->getBody();
-        $response = json_decode( $body );
-
-        if ( isset( $response->access_token ) ) {
-
-            $token_data = new SalesForceToken(
-                $response->access_token,
-                $response->refresh_token,
-                $response->signature,
-                $response->scope,
-                $response->instance_url,
-                $response->id,
-                $response->token_type,
-                $response->issued_at
-            );
-
-            $this->save_token( $token_data );
-        }
-
-        return $body;
-    }
-
-    public function login_url(): string {
-        $config = $this->get_config();
-        $arr    = array();
-        $params = array(
-            'response_type'         => 'code',
-            'state'                 => RTSC_SALESFORCE_CALLBACK,
-            'client_id'             => $config->client_id,
-            'redirect_uri'          => RTSC_SALESFORCE_CALLBACK,
-            'scope'                 => 'api+refresh_token',
-            'code_challenge_method' => 'S256',
-            'code_challenge'        => $config->code_challenge,
-        );
-
-        foreach ( $params as $key => $val ) {
-            $arr[] = $key . '=' . $val;
-        }
-
-        $params = '?' . join( '&', $arr );
-
-        $url = $this::RTSC_SALESFORCE_AUTH_ENDPOINT . '/authorize' . $params;
-
-        return $url;
-    }
-
     public function get_token_info(): SalesForceToken|false {
-        $token_data = ( new self() )->get_token();
-
-        if ( false === $token_data || '' === $token_data ) {
-            return false;
-        }
-        return $token_data;
+        return self::get_token();
     }
 
-    public static function refresh_token(): mixed {
-
-        $token_info = ( new self() )->get_token();
-
-        if ( false === $token_info ) {
-            return false;
-        }
+    /**
+     * Exchanges an authorization code for a token and saves it.
+     *
+     * @param string $code Authorization code received on the callback URL.
+     * @return SalesForceToken|WP_Error
+     */
+    public static function request_token( string $code ): SalesForceToken|WP_Error {
         $config = ( new self() )->get_config();
 
-        $stack = HandlerStack::create();
-        $stack->push( GuzzleRetryMiddleware::factory() );
+        if ( ! $config instanceof SalesForceConfig || '' === $config->client_id || '' === $config->client_secret ) {
+            return self::missing_config_error();
+        }
 
-        $client = new Client( array( 'handler' => $stack ) );
-
-        $headers = array(
-            'Content-Type' => 'application/x-www-form-urlencoded',
-            'Accept'       => 'application/json',
-        );
-
-        $params = array(
-            'client_id'     => $config->client_id,
-            'client_secret' => $config->client_secret,
-            'redirect_uri'  => RTSC_SALESFORCE_CALLBACK,
-            'grant_type'    => 'refresh_token',
-            'refresh_token' => $token_info->refresh_token,
-        );
-
-        $response = $client->request(
+        $result = SalesForceHttp::send(
             'POST',
             self::RTSC_SALESFORCE_AUTH_ENDPOINT . '/token',
             array(
-                'http_errors'        => false,
-                'max_retry_attempts' => self::MAX_RETRY_ATTEMPTS,
-                'retry_on_status'    => array( 500, 503, 504, 429 ),
-                'headers'            => $headers,
-                'form_params'        => $params,
-            ),
+                // An authorization code can only be used once: never replay this call.
+                'retry_enabled' => false,
+                'form_params'   => array(
+                    'grant_type'    => 'authorization_code',
+                    'code'          => $code,
+                    'client_id'     => $config->client_id,
+                    'client_secret' => $config->client_secret,
+                    'redirect_uri'  => RTSC_SALESFORCE_CALLBACK,
+                    'code_verifier' => $config->code_verifier,
+                ),
+            )
         );
 
-        $body        = (string) $response->getBody();
-        $status_code = $response->getStatusCode();
-        $json_info   = json_decode( $body );
-
-        if ( 200 !== $status_code ) {
-            return new \WP_Error( $json_info->error, $json_info->error_description );
+        if ( is_wp_error( $result ) ) {
+            return $result;
         }
 
-        $token_data = new SalesForceToken(
-            $response->access_token ?? '',
-            $response->refresh_token ?? '',
-            $response->signature ?? '',
-            $response->scope ?? '',
-            $response->instance_url ?? '',
-            $response->id ?? '',
-            $response->token_type ?? '',
-            $response->issued_at ?? ''
-        );
+        $token = self::token_from_response( $result['data'] );
 
-        ( new self() )->save_token( $token_data );
+        if ( is_wp_error( $token ) ) {
+            return $token;
+        }
 
-        return $json_info;
+        self::save_token( $token );
+
+        return $token;
     }
 
-    public static function revoke(): bool {
+    /**
+     * Gets a new access token with the stored refresh token.
+     *
+     * When SalesForce rejects the refresh token (invalid_grant: expired, revoked
+     * or the user lost access) the stored token is deleted, so the settings page
+     * asks the admin to log in again.
+     *
+     * @return SalesForceToken|WP_Error
+     */
+    public static function refresh_token(): SalesForceToken|WP_Error {
+        $current = self::get_token();
 
-        $token_info = ( new self() )->get_token();
-
-        if ( false === $token_info ) {
-            return false;
+        if ( false === $current || '' === $current->refresh_token ) {
+            return self::not_connected_error();
         }
 
-        $stack = HandlerStack::create();
-        $stack->push( GuzzleRetryMiddleware::factory() );
+        $config = ( new self() )->get_config();
 
-        $client = new Client( array( 'handler' => $stack ) );
+        if ( ! $config instanceof SalesForceConfig || '' === $config->client_id || '' === $config->client_secret ) {
+            return self::missing_config_error();
+        }
 
-        $params = array(
-            'token' => $token_info->refresh_token,
-        );
-
-        $headers = array(
-            'Content-Type' => 'application/x-www-form-urlencoded',
-            'Accept'       => 'application/json',
-        );
-
-        $endpoint = $token_info->instance_url . '/services/oauth2/revoke';
-
-        $response = $client->request(
+        $result = SalesForceHttp::send(
             'POST',
-            $endpoint,
+            self::RTSC_SALESFORCE_AUTH_ENDPOINT . '/token',
             array(
-                'http_errors'        => false,
-                'max_retry_attempts' => self::MAX_RETRY_ATTEMPTS,
-                'retry_on_status'    => array( 500, 503, 504, 429 ),
-                'headers'            => $headers,
-                'form_params'        => $params,
-            ),
+                'form_params' => array(
+                    'grant_type'    => 'refresh_token',
+                    'refresh_token' => $current->refresh_token,
+                    'client_id'     => $config->client_id,
+                    'client_secret' => $config->client_secret,
+                ),
+            )
         );
 
-        $status_code = $response->getStatusCode();
+        if ( is_wp_error( $result ) ) {
+            if ( 'rtsc_sf_invalid_grant' === $result->get_error_code() ) {
+                self::clear_token();
+            }
+            return $result;
+        }
 
-        if ( 200 === $status_code ) {
-            ( new self() )->save_token( new SalesForceToken( '' ) );
+        $data = is_array( $result['data'] ) ? $result['data'] : array();
+
+        // SalesForce only sends a refresh token when rotation is enabled: keep the current one otherwise.
+        $data += array(
+            'refresh_token' => $current->refresh_token,
+            'instance_url'  => $current->instance_url,
+        );
+
+        $token = self::token_from_response( $data );
+
+        if ( is_wp_error( $token ) ) {
+            return $token;
+        }
+
+        self::save_token( $token );
+
+        return $token;
+    }
+
+    /**
+     * Revokes the token on SalesForce and deletes it locally.
+     *
+     * @return bool True when the site is disconnected.
+     */
+    public static function revoke(): bool {
+        $token = self::get_token();
+
+        if ( false === $token ) {
+            self::clear_token();
+            return true;
+        }
+
+        // Revoking the refresh token also revokes the access tokens issued with it.
+        $result = SalesForceHttp::send(
+            'POST',
+            $token->instance_url . '/services/oauth2/revoke',
+            array(
+                'form_params' => array(
+                    'token' => '' !== $token->refresh_token ? $token->refresh_token : $token->access_token,
+                ),
+            )
+        );
+
+        // A 400 means SalesForce no longer knows the token: it is already invalid.
+        if ( ! is_wp_error( $result ) || 400 === SalesForceHttp::status_of( $result ) ) {
+            self::clear_token();
             return true;
         }
 
         return false;
     }
 
-    public static function isJSON( string $str_json ) {
-        return is_array( json_decode( $str_json, true ) ) ? true : false;
+    /**
+     * Builds the SalesForce login URL.
+     *
+     * @return string
+     */
+    public function login_url(): string {
+        $config = $this->get_config();
+
+        $params = array(
+            'response_type'         => 'code',
+            'state'                 => RTSC_SALESFORCE_CALLBACK,
+            'client_id'             => $config instanceof SalesForceConfig ? $config->client_id : '',
+            'redirect_uri'          => RTSC_SALESFORCE_CALLBACK,
+            'scope'                 => 'api refresh_token',
+            'code_challenge_method' => 'S256',
+            'code_challenge'        => $config instanceof SalesForceConfig ? $config->code_challenge : '',
+        );
+
+        return self::RTSC_SALESFORCE_AUTH_ENDPOINT . '/authorize?' . http_build_query( $params, '', '&', PHP_QUERY_RFC3986 );
+    }
+
+    /**
+     * Checks whether a string is a JSON object or array.
+     *
+     * @param string $str_json The string to check.
+     * @return bool
+     */
+    public static function isJSON( string $str_json ): bool {
+        return is_array( json_decode( $str_json, true ) );
     }
 
     /**
      * Saves the salesforce config
      *
-     * @param SalesForceConfig $config SalesForce configuration object
+     * @param SalesForceConfig $config SalesForce configuration object.
      * @return bool
      */
     public function save_config( SalesForceConfig $config ): bool {
@@ -283,5 +272,51 @@ class SalesForce {
         }
 
         return $config;
+    }
+
+    /**
+     * Validates a token endpoint response and builds the token.
+     *
+     * @param mixed $data Decoded token response.
+     * @return SalesForceToken|WP_Error
+     */
+    private static function token_from_response( mixed $data ): SalesForceToken|WP_Error {
+        if ( ! is_array( $data ) || empty( $data['access_token'] ) || empty( $data['instance_url'] ) ) {
+            $error = new WP_Error(
+                'rtsc_sf_invalid_token_response',
+                __( 'SalesForce did not return a usable access token.', 'rtahina-salesforce-connector' ),
+                array( 'status' => 502 )
+            );
+            SalesForceHttp::log( $error );
+            return $error;
+        }
+
+        return SalesForceToken::from_array( $data );
+    }
+
+    /**
+     * Error returned when the site is not connected to SalesForce.
+     *
+     * @return WP_Error
+     */
+    private static function not_connected_error(): WP_Error {
+        return new WP_Error(
+            'rtsc_sf_not_connected',
+            __( 'This website is not connected to SalesForce. Log in to SalesForce from the plugin settings.', 'rtahina-salesforce-connector' ),
+            array( 'status' => 503 )
+        );
+    }
+
+    /**
+     * Error returned when the client ID or secret is missing.
+     *
+     * @return WP_Error
+     */
+    private static function missing_config_error(): WP_Error {
+        return new WP_Error(
+            'rtsc_sf_missing_config',
+            __( 'The SalesForce client ID and secret are not set.', 'rtahina-salesforce-connector' ),
+            array( 'status' => 503 )
+        );
     }
 }

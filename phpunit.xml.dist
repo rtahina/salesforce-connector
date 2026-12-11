@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!--
+	Unit tests: no WordPress, no database. WordPress functions are stubbed with Brain Monkey.
+	Run: composer test:unit
+-->
+<phpunit
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+	bootstrap="tests/Unit/bootstrap.php"
+	colors="true"
+	beStrictAboutOutputDuringTests="true"
+	failOnRisky="true"
+	failOnWarning="true"
+>
+	<testsuites>
+		<testsuite name="unit">
+			<directory suffix="Test.php">tests/Unit</directory>
+		</testsuite>
+	</testsuites>
+	<coverage>
+		<include>
+			<directory suffix=".php">src/Services</directory>
+			<directory suffix=".php">src/DTOs</directory>
+		</include>
+	</coverage>
+</phpunit>
