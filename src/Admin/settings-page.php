@@ -2,113 +2,125 @@
 /**
  * The admin page file
  *
+ * Display only: the forms are handled by admin-post.php actions
+ * (SaveSalesForceConfigHook, SalesForceLoginHook, RevokeSalesForceHook).
+ *
  * @package RTahina_SalesForce_Connector
  */
 
 namespace RTahina\SalesforceConnector;
 
+use RTahina\SalesforceConnector\Hooks\AdminMenuHooks;
+use RTahina\SalesforceConnector\Hooks\RevokeSalesForceHook;
+use RTahina\SalesforceConnector\Hooks\SalesForceLoginHook;
+use RTahina\SalesforceConnector\Hooks\SaveSalesForceConfigHook;
 use RTahina\SalesforceConnector\Services\SalesForce;
 
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
-$rtsc_code       = '';
-$rtsc_state      = '';
+
 $rtsc_salesforce = new SalesForce();
 $rtsc_config     = $rtsc_salesforce->get_config();
+$rtsc_token      = SalesForce::get_token();
+$rtsc_connected  = false !== $rtsc_token && '' !== $rtsc_token->refresh_token;
 
-$rtsc_tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'connect';
-
-// Revoke a tocken.
-if ( isset( $_POST['rtsc_revoke_sf_token'] ) && wp_verify_nonce( $_POST['rtsc_revoke_sf_token'], 'revoke-salesforce-token' )
-) {
-    $rtsc_salesforce->revoke();
-    wp_safe_redirect( $_POST['_wp_http_referer'] );
-    exit();
-}
-
-$rtsc_token_info = $rtsc_salesforce->get_token_info();
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only selects the tab to display.
+$rtsc_tab = isset( $_GET['tab'] ) && 'keys' === sanitize_key( wp_unslash( $_GET['tab'] ) ) ? 'keys' : 'connect';
 ?>
 
 <div class="wrap">
     <h1><?php echo esc_html( get_admin_page_title() ); ?></h1>
-    
-    <nav class="nav-tab-wrapper">  
-        <a 
-            href="<?php echo esc_url( RTSC_SALESFORCE_ADMIN_PAGE ); ?>&tab=connect" 
-            class="nav-tab 
-            <?php
-            if ( 'connect' === $rtsc_tab ) :
-                ?>
-                nav-tab-active<?php endif; ?>"
-        >
-            <?php _e( 'Connect', 'rtahina-salesforce-connector' ); ?>
-        </a>  
-        <a 
-            href="<?php echo esc_url( RTSC_SALESFORCE_ADMIN_PAGE ); ?>&tab=keys" 
-            class="nav-tab 
-            <?php
-            if ( 'keys' === $rtsc_tab ) :
-                ?>
-                nav-tab-active<?php endif; ?>">
-            <?php _e( 'Key & Secret', 'rtahina-salesforce-connector' ); ?>
-        </a>  
-    </nav> 
-    
+
+    <nav class="nav-tab-wrapper">
+        <a href="<?php echo esc_url( AdminMenuHooks::url( 'connect' ) ); ?>" class="nav-tab<?php echo 'connect' === $rtsc_tab ? ' nav-tab-active' : ''; ?>">
+            <?php esc_html_e( 'Connect', 'rtahina-salesforce-connector' ); ?>
+        </a>
+        <a href="<?php echo esc_url( AdminMenuHooks::url( 'keys' ) ); ?>" class="nav-tab<?php echo 'keys' === $rtsc_tab ? ' nav-tab-active' : ''; ?>">
+            <?php esc_html_e( 'Settings', 'rtahina-salesforce-connector' ); ?>
+        </a>
+    </nav>
+
     <div class="rtsc_tab-content">
-        <?php if ( 'connect' === $rtsc_tab ) { ?>
-            <?php if ( '' === $rtsc_config->client_id ) : ?>
-                <p>The SalesForce configuration is missing. Please, go to the <a href="<?php echo esc_url( admin_url( RTSC_SALESFORCE_ADMIN_PAGE ) ); ?>&tab=keys">Key & Secret</a> tab and fill up the required fields.</p>
-            <?php endif; ?>    
-            <?php if ( false === SalesForce::isValidTokenInfo( $rtsc_token_info ) ) : ?>
-                <p><?php _e( 'Connect to SalesForce to be able to use the plugin', 'rtahina-salesforce-connector' ); ?></p>
+        <?php if ( 'connect' === $rtsc_tab ) : ?>
+
+            <?php if ( ! $rtsc_config->has_credentials() ) : ?>
                 <p>
-                    <a href="<?php echo esc_url( $rtsc_salesforce->login_url() ); ?>">Login to SalesForce</a>
-                </p>
-            <?php else : ?>
-                <p><?php _e( 'Currently connected on :', 'rtahina-salesforce-connector' ); ?> 
-                    <pre><?php _e( 'Instance URL:', 'rtahina-salesforce-connector' ); ?><?php echo esc_html( $rtsc_token_info['instance_url'] ); ?></pre>
-                    <pre><?php _e( 'Issued at:', 'rtahina-salesforce-connector' ); ?> <?php echo esc_html( $rtsc_token_info['issued_at'] ); ?></pre>
-                    <pre><?php _e( 'Token:', 'rtahina-salesforce-connector' ); ?> <?php echo esc_html( $rtsc_token_info['access_token'] ); ?></pre>
-                </p>
-                <p>
-                    <form action="" method="post">
-                        <?php wp_nonce_field( 'rtsc_revoke-salesforce-token', 'rtsc_revoke-salesforce-token-nonce' ); ?>
-                        <input type="submit" name="revoke" class="button button-primary" value="Revoke connection" />
-                    </form>
+                    <?php esc_html_e( 'The SalesForce configuration is missing. Fill in the required fields in the', 'rtahina-salesforce-connector' ); ?>
+                    <a href="<?php echo esc_url( AdminMenuHooks::url( 'keys' ) ); ?>"><?php esc_html_e( 'Settings', 'rtahina-salesforce-connector' ); ?></a>
+                    <?php esc_html_e( 'tab.', 'rtahina-salesforce-connector' ); ?>
                 </p>
             <?php endif; ?>
-        <?php } elseif ( 'keys' === $rtsc_tab ) { ?>
-            <p><?php _e( 'Enter the SalesForce Client ID and the Consumer Secret', 'rtahina-salesforce-connector' ); ?></p>
-            <form action="<?php echo esc_url( admin_url( RTSC_SALESFORCE_ADMIN_PAGE ) ); ?>&tab=keys" method="POST">
-                <?php wp_nonce_field( 'rtsc_save-salesfoce-config', 'rtsc_save-salesfoce-config-nonce' ); ?>
+
+            <?php if ( ! $rtsc_connected ) : ?>
+                <p><?php esc_html_e( 'Connect to SalesForce to be able to use the plugin.', 'rtahina-salesforce-connector' ); ?></p>
+                <p>
+                    <a class="button button-primary" href="<?php echo esc_url( SalesForceLoginHook::url() ); ?>"><?php esc_html_e( 'Login to SalesForce', 'rtahina-salesforce-connector' ); ?></a>
+                </p>
+            <?php else : ?>
+                <table class="form-table" role="presentation">
+                    <tr>
+                        <th scope="row"><?php esc_html_e( 'Instance URL', 'rtahina-salesforce-connector' ); ?></th>
+                        <td><code><?php echo esc_html( $rtsc_token->instance_url ); ?></code></td>
+                    </tr>
+                    <?php if ( '' !== $rtsc_token->issued_at ) : ?>
+                        <tr>
+                            <th scope="row"><?php esc_html_e( 'Token issued at', 'rtahina-salesforce-connector' ); ?></th>
+                            <td>
+                                <?php
+                                // SalesForce sends issued_at in milliseconds.
+                                echo esc_html( (string) wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), intdiv( (int) $rtsc_token->issued_at, 1000 ) ) );
+                                ?>
+                            </td>
+                        </tr>
+                    <?php endif; ?>
+                </table>
+                <form action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
+                    <input type="hidden" name="action" value="<?php echo esc_attr( RevokeSalesForceHook::ACTION ); ?>" />
+                    <?php wp_nonce_field( RevokeSalesForceHook::ACTION ); ?>
+                    <?php submit_button( __( 'Revoke connection', 'rtahina-salesforce-connector' ), 'secondary', 'submit', false ); ?>
+                </form>
+            <?php endif; ?>
+
+        <?php else : ?>
+
+            <p><?php esc_html_e( 'Enter the Consumer Key (Client ID) and Consumer Secret of your SalesForce connected app.', 'rtahina-salesforce-connector' ); ?></p>
+            <form action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
+                <input type="hidden" name="action" value="<?php echo esc_attr( SaveSalesForceConfigHook::ACTION ); ?>" />
+                <?php wp_nonce_field( SaveSalesForceConfigHook::ACTION ); ?>
                 <div class="row">
                     <label for="rtsc-sf-client-id">
-                        <?php _e( 'SalesForce Client ID', 'rtahina-salesforce-connector' ); ?>
-                        <textarea id="rtsc-sf-client-id" name="rtsc-sf-client-id"><?php echo esc_html( $rtsc_config->client_id ); ?></textarea>
+                        <?php esc_html_e( 'SalesForce Client ID', 'rtahina-salesforce-connector' ); ?>
+                        <input type="text" id="rtsc-sf-client-id" name="rtsc-sf-client-id" class="regular-text" autocomplete="off" value="<?php echo esc_attr( $rtsc_config->client_id ); ?>" />
                     </label>
                 </div>
                 <div class="row">
                     <label for="rtsc-sf-client-secret">
-                        <?php _e( 'SalesForce Client Secret', 'rtahina-salesforce-connector' ); ?>
-                        <textarea id="rtsc-sf-client-secret" name="rtsc-sf-client-secret"><?php echo esc_html( $rtsc_config->client_secret ); ?></textarea>
+                        <?php esc_html_e( 'SalesForce Client Secret', 'rtahina-salesforce-connector' ); ?>
+                        <input type="password" id="rtsc-sf-client-secret" name="rtsc-sf-client-secret" class="regular-text" autocomplete="new-password" value=""
+                            <?php if ( '' !== $rtsc_config->client_secret ) : ?>
+                                placeholder="<?php esc_attr_e( 'Saved. Leave empty to keep it.', 'rtahina-salesforce-connector' ); ?>"
+                            <?php endif; ?>
+                        />
                     </label>
                 </div>
                 <div class="row">
-                    <label for="rtsc-sf-code-challenge">
-                        <?php _e( 'Code Challenge', 'rtahina-salesforce-connector' ); ?>
-                        <textarea id="rtsc-sf-code-challenge" name="rtsc-sf-code-challenge"><?php echo esc_html( $rtsc_config->code_challenge ); ?></textarea>
+                    <label for="rtsc-sf-login-url">
+                        <?php esc_html_e( 'SalesForce Login URL', 'rtahina-salesforce-connector' ); ?>
+                        <input type="url" id="rtsc-sf-login-url" name="rtsc-sf-login-url" class="regular-text" value="<?php echo esc_attr( $rtsc_config->login_url ); ?>" />
                     </label>
+                    <p class="description"><?php esc_html_e( 'https://login.salesforce.com for production, https://test.salesforce.com for a sandbox, or your My Domain URL.', 'rtahina-salesforce-connector' ); ?></p>
                 </div>
                 <div class="row">
-                    <label for="rtsc-sf-code-verifier">
-                        <?php _e( 'Code Verifier', 'rtahina-salesforce-connector' ); ?>
-                        <textarea id="rtsc-sf-code-verifier" name="rtsc-sf-code-verifier"><?php echo esc_html( $rtsc_config->code_verifier ); ?></textarea>
+                    <label for="rtsc-sf-contact-form-field">
+                        <?php esc_html_e( 'Contact form field', 'rtahina-salesforce-connector' ); ?>
+                        <input type="text" id="rtsc-sf-contact-form-field" name="rtsc-sf-contact-form-field" class="regular-text" value="<?php echo esc_attr( $rtsc_config->contact_form_field ); ?>" />
                     </label>
+                    <p class="description"><?php esc_html_e( 'API name of a Date/Time custom field, set to the submission date when a visitor sends the contact form. Create it with the same API name on both Contact and Lead.', 'rtahina-salesforce-connector' ); ?></p>
                 </div>
-                <input type="submit" name="rtsc-sf-save-keys" class="button button-primary" value="Save Configuration">
+                <?php submit_button( __( 'Save Configuration', 'rtahina-salesforce-connector' ) ); ?>
             </form>
-            <p><small class="error"><?php _e( 'All fields are required', 'rtahina-salesforce-connector' ); ?></small></p>
-        <?php } ?>
+
+        <?php endif; ?>
     </div>
 </div>

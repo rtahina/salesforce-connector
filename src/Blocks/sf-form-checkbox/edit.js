@@ -43,6 +43,7 @@ export default function Edit( { attributes, setAttributes, isSelected } ) {
 							'rtahina-salesforce-connector'
 						) }
 						value={ name }
+						help="Spaces will be replaced by dashes (-)."
 						onChange={ ( name ) => setAttributes( { name } ) }
 					/>
 					<TextControl
@@ -78,8 +79,8 @@ export default function Edit( { attributes, setAttributes, isSelected } ) {
 			) }
 
 			<div { ...blockProps }>
-				<label for={ fieldId }>{ label }</label>
 				<input { ...checkboxProps } />
+				<label for={ fieldId }>{ label }</label>
 			</div>
 		</Fragment>
 	);

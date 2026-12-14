@@ -34,9 +34,7 @@ final class BlocksHook implements HookContract {
     /**
      * Callback for the 'init' filter, used to register blocks.
      *
-     * @param array $categories Block categories array.
-     *
-     * @return array
+     * @return void
      */
     public static function registerBlocks(): void {
         register_block_type( RTSC_PLUGIN_PATH . 'build/blocks/sf-form' );

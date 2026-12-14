@@ -14,13 +14,22 @@ use RTahina\SalesforceConnector\Services\SalesForce;
 /**
  * Hook class
  *
+ * Saves the settings form of the "Settings" tab.
+ *
  * @since 1.0.0
  */
 final class SaveSalesForceConfigHook implements HookContract {
+
+    /**
+     * The admin-post.php action, also used as nonce action.
+     */
+    public const ACTION = 'rtsc_salesforce_save_settings';
+
     // phpcs:disable Squiz.Commenting.FunctionComment.Missing
     private function __construct() {
         // phpcs:enable
     }
+
     /**
      * The action function.
      *
@@ -29,77 +38,85 @@ final class SaveSalesForceConfigHook implements HookContract {
      * @return void
      */
     public static function action(): void {
-        add_action(
-            'admin_init',
-            function () {
-                if (
-                ! isset( $_POST['rtsc-sf-save-keys'] ) ||
-                ! isset( $_GET['page'] ) || 'rtahina-salesforce-connector' !== $_GET['page']
-                ) {
-                    return;
-                }
+        add_action( 'admin_post_' . self::ACTION, array( self::class, 'handle_save' ) );
+    }
 
-                check_admin_referer( 'rtsc_save-salesfoce-config', 'rtsc_save-salesfoce-config-nonce' );
+    /**
+     * Handles the settings form submission.
+     *
+     * @return void
+     */
+    public static function handle_save(): void {
+        check_admin_referer( self::ACTION );
 
-                if ( ! current_user_can( 'manage_options' ) ) {
-                    wp_die( __( 'Insufficient permissions.', 'rtahina-salesforce-connector' ) );
-                }
+        if ( ! current_user_can( SalesForceCallbackHook::CAPABILITY ) ) {
+            wp_die( esc_html__( 'Insufficient permissions.', 'rtahina-salesforce-connector' ), '', array( 'response' => 403 ) );
+        }
 
-                $errors          = array();
-                $rtsc_sf_service = new SalesForce();
+        $salesforce = new SalesForce();
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in build_config().
+        $config = self::build_config( wp_unslash( $_POST ), $salesforce->get_config() );
 
-                $rtsc_client_id      = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-client-id'] ) ) ?? '';
-                $rtscclient_secret   = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-client-secret'] ) ) ?? '';
-                $rtsc_code_challenge = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-code-challenge'] ) ) ?? '';
-                $rtsc_code_verifier  = sanitize_text_field( wp_unslash( $_POST['rtsc-sf-code-verifier'] ) ) ?? '';
+        if ( is_array( $config ) ) {
+            AdminNoticesHook::add_errors( $config );
+        } else {
+            $salesforce->save_config( $config );
+            AdminNoticesHook::add_success( __( 'Settings saved.', 'rtahina-salesforce-connector' ) );
+        }
 
-                if ( empty( $rtsc_client_id ) ) {
-                    $errors['rtsc-sf-client-id'] = __( 'Client ID field is required.', 'rtahina-salesforce-connector' );
-                }
+        wp_safe_redirect( AdminMenuHooks::url( 'keys' ) );
+        exit;
+    }
 
-                if ( empty( $rtscclient_secret ) ) {
-                    $errors['rtsc-sf-client-secret'] = __( 'Client Secret field is required.', 'rtahina-salesforce-connector' );
-                }
+    /**
+     * Validates the submitted settings.
+     *
+     * An empty client secret keeps the saved one, so the secret never has to
+     * be printed back in the form.
+     *
+     * @param array<string, mixed> $input   Unslashed form data.
+     * @param SalesForceConfig     $current Settings saved so far.
+     * @return SalesForceConfig|array<string, string> The new settings, or error messages by field.
+     */
+    public static function build_config( array $input, SalesForceConfig $current ): SalesForceConfig|array {
+        $text = static fn( string $key ): string => isset( $input[ $key ] ) && is_string( $input[ $key ] ) ? trim( sanitize_text_field( $input[ $key ] ) ) : '';
 
-                if ( empty( $rtsc_code_challenge ) ) {
-                    $errors['rtsc-sf-code-challenge'] = __( 'Code Challenge field is required.', 'rtahina-salesforce-connector' );
-                }
+        $errors        = array();
+        $client_id     = $text( 'rtsc-sf-client-id' );
+        $client_secret = $text( 'rtsc-sf-client-secret' );
+        $login_url     = $text( 'rtsc-sf-login-url' );
+        $field         = $text( 'rtsc-sf-contact-form-field' );
 
-                if ( empty( $rtsc_code_verifier ) ) {
-                    $errors['rtsc-sf-code-verifier'] = __( 'Code Verifier field is required.', 'rtahina-salesforce-connector' );
-                }
+        if ( '' === $client_id ) {
+            $errors['rtsc-sf-client-id'] = __( 'Client ID field is required.', 'rtahina-salesforce-connector' );
+        }
 
-                if ( ! empty( $errors ) ) {
-                    set_transient( 'rtsc_sf_config_form_errors_' . get_current_user_id(), $errors, 45 );
-                    wp_safe_redirect(
-                        add_query_arg(
-                            array(
-                                'page' => 'rtahina-salesforce-connector',
-                                'tab'  => 'keys',
-                            ),
-                            admin_url( 'admin.php' )
-                        )
-                    );
-                    exit;
-                }
+        if ( '' === $client_secret ) {
+            $client_secret = $current->client_secret;
+        }
 
-                // Valid — save data, then redirect with a success flag.
-                $rtsc_config = new SalesForceConfig( $rtsc_client_id, $rtscclient_secret, $rtsc_code_challenge, $rtsc_code_verifier );
-                $rtsc_sf_service->save_config( $rtsc_config );
+        if ( '' === $client_secret ) {
+            $errors['rtsc-sf-client-secret'] = __( 'Client Secret field is required.', 'rtahina-salesforce-connector' );
+        }
 
-                set_transient( 'rtsc_sf_config_form_success_' . get_current_user_id(), true, 45 );
-                wp_safe_redirect(
-                    add_query_arg(
-                        array(
-                            'page' => 'rtahina-salesforce-connector',
-                            'tab'  => 'keys',
-                        ),
-                        admin_url( 'admin.php' )
-                    )
-                );
+        $normalized_login_url = SalesForceConfig::normalize_login_url( '' === $login_url ? SalesForceConfig::DEFAULT_LOGIN_URL : $login_url );
 
-                exit;
-            }
-        );
+        if ( false === $normalized_login_url ) {
+            $errors['rtsc-sf-login-url'] = __( 'The login URL must be an HTTPS SalesForce address, such as https://login.salesforce.com, https://test.salesforce.com or https://yourdomain.my.salesforce.com.', 'rtahina-salesforce-connector' );
+        }
+
+        if ( '' === $field ) {
+            $field = SalesForceConfig::DEFAULT_CONTACT_FORM_FIELD;
+        }
+
+        if ( ! SalesForceConfig::is_valid_field_name( $field ) ) {
+            $errors['rtsc-sf-contact-form-field'] = __( 'The contact form field must be the API name of a custom field, ending with __c, such as Website_Contact_Form__c.', 'rtahina-salesforce-connector' );
+        }
+
+        if ( ! empty( $errors ) || false === $normalized_login_url ) {
+            return $errors;
+        }
+
+        return new SalesForceConfig( $client_id, $client_secret, $normalized_login_url, $field );
     }
 }
