@@ -57,6 +57,24 @@ Only administrators (users with the `manage_options` capability) can see the set
 
 The form gives visitors the same reply whether or not their email address is found in SalesForce, so it cannot be used to find out who is in your CRM. Email addresses that match no Contact or Lead are not stored or logged.
 
+## Uninstall
+
+Deactivating the plugin keeps its data. Deleting it from the **Plugins** screen runs `uninstall.php`, which removes everything the plugin stored in the database:
+
+| Data | Stored as |
+| --- | --- |
+| SalesForce token | option `_rtsc_salesforce_token` |
+| Settings | option `_rtsc_salesforce_settings` |
+| Settings saved by versions up to 0.2.0 | option `_rtsc_salesforce_config` |
+| Admin notices | transients `rtsc_sf_admin_errors_{user ID}`, `rtsc_sf_admin_success_{user ID}` |
+| Unfinished OAuth logins | transients `rtsc_sf_login_{user ID}` |
+
+On multisite, the cleanup runs on every site of the network. Pages and posts containing the form blocks are kept.
+
+Deleting the plugin does **not** revoke its token on SalesForce: click **Revoke connection** first if you want SalesForce to stop accepting it.
+
+With a persistent object cache (Redis, Memcached), transients live in the cache rather than the database, so they cannot be found and deleted; they expire on their own within 10 minutes.
+
 ## Development
 
 | Command | Purpose |

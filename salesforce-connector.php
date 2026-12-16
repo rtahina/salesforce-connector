@@ -7,14 +7,14 @@
  * Author URI:      https://tahina.dev/
  * Text Domain:     rtahina-salesforce-connector
  * Domain Path:     /languages
- * Version:         0.3.1
+ * Version:         0.3.2
  * Requires PHP:    8.2
  *
  * @category WordPress_Plugin
  * @package  RTahina_SalesForce_Connector
  * @author   Tahina R
  * @license  https://www.gnu.org/licenses/gpl-2.0.html GPL-2.0-or-later
- * @version  0.3.1
+ * @version  0.3.2
  * @link     https://tahina.dev/
  */
 

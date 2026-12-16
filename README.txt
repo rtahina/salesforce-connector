@@ -3,7 +3,7 @@ Contributors: r1lita
 Tags: connector, salesforce, CRM
 Requires at least: 6.9
 Tested up to: 6.9.4
-Stable tag: 0.3.1
+Stable tag: 0.3.2
 Requires PHP: 8.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -42,12 +42,21 @@ No. Visitors get the same reply whether or not their email address matches a Con
 
 Go to Tools > SalesForce connection and click "Revoke connection" in the Connect tab. The plugin revokes its token on SalesForce, then forgets it. If SalesForce cannot be reached, the website stays connected and an error is shown. Only administrators can connect or disconnect the website.
 
+= What happens to my data when I delete the plugin? =
+
+Deleting the plugin from the Plugins screen removes everything it stored in the WordPress database: the SalesForce token, the settings (client ID, client secret, login URL, contact form field) and its temporary data (admin notices and unfinished logins). On a multisite network, this is done on every site. Pages and posts containing the form blocks are kept.
+
+Deleting the plugin does not revoke its token on SalesForce. To do so, click "Revoke connection" in Tools > SalesForce connection before deleting the plugin. Deactivating the plugin keeps all its data.
+
 = Requirements =
 
 * PHP 8.2 or higher
 * WordPress 6.9 or higher
 
 == Changelog ==
+
+= 0.3.2 =
+* Added: deleting the plugin removes its token, settings and temporary data from the database, on every site of a multisite network.
 
 = 0.3.1 =
 * Fixed: the settings form could not be saved (its address contained the admin URL twice).
